@@ -1,0 +1,62 @@
+
+using UnityEngine;
+
+namespace KnightVsArcher
+{
+    public readonly struct PollaxePose
+    {
+        public const float ButtLength=.784f;
+        public const float SpikeLength=1.201f;
+        public const float GripSpacing=.34f;
+        public readonly Vector3 Grip,Axis;
+        public readonly Quaternion Rotation;
+        private PollaxePose(Vector3 grip,Vector3 axis,Vector3 roll)
+        {
+            Grip=grip;Axis=axis.normalized;
+            Rotation=Quaternion.LookRotation(Axis,roll);
+        }
+
+        public static PollaxePose Sample(Fighter f,float time)
+        {
+            var facing=DuelRules.Axis(f.Attack.HasValue?f.AttackYaw:f.Yaw);
+            var right=Vector3.Cross(Vector3.up,facing)*f.Model.GripHandSign;
+            float moving=Mathf.Clamp01(f.Motion.magnitude*.166f);
+            float brace=f.GuardBlend;
+            var idle=f.Position+right*.19f+facing*Mathf.Lerp(.26f,.37f,brace)+Vector3.up*(1.115f+brace*.11f);
+            idle+=facing*Mathf.Sin(f.StepCycle)*moving*.032f*(1-brace);
+            var idleAxis=(-right*Mathf.Lerp(.61f,.90f,brace)+facing*Mathf.Lerp(.24f,.16f,brace)+
+                          Vector3.up*Mathf.Lerp(.79f-moving*.31f,.34f,brace)).normalized;
+            var idleRoll=Vector3.Lerp(facing,Vector3.up,brace);
+            if(!(f.Attack is Technique style))return new PollaxePose(idle,idleAxis,idleRoll);
+            Strike attack=DuelRules.Move(f.Side,style);
+            float phase=Mathf.Clamp01((time-attack.Wind)/attack.Active);
+            float blend=Mathf.Min(Mathf.SmoothStep(0,1,time/attack.Wind),
+                                 1-Mathf.SmoothStep(0,1,(time-attack.Wind-attack.Active)/attack.Recovery));
+            float sweepPhase=attack.Poke?phase:Mathf.SmoothStep(0,1,phase);
+            Vector3 sweep=DuelRules.Axis(f.AttackYaw+Mathf.Lerp(attack.StartAngle,attack.EndAngle,sweepPhase));
+            float height=Mathf.Lerp(attack.StartY,attack.EndY,sweepPhase);
+            float reach=attack.Poke?Mathf.Lerp(.25f,.60f,Mathf.Sin(phase*Mathf.PI*.84f)):.41f;
+            float heldHeight=Mathf.Clamp(1.04f+(height-1.19f)*.35f,.87f,1.45f);
+            Vector3 hand=f.Position+right*(attack.Poke?.17f:.15f)+sweep*reach+Vector3.up*heldHeight;
+            Vector3 tip=f.Position+sweep*attack.Reach+Vector3.up*height;
+            Vector3 axis=(tip-hand).normalized;
+            if(style==Technique.Bash)axis=-axis;
+            Vector3 animated=Vector3.Slerp(idleAxis,axis,blend);
+            var up=Vector3.Slerp(idleRoll,Mathf.Abs(Vector3.Dot(animated,Vector3.up))>.87f?facing:Vector3.up,blend);
+            return new PollaxePose(Vector3.Lerp(idle,hand,blend),animated,up);
+        }
+
+        public void Edge(Technique? style,out Vector3 near,out Vector3 far)
+        {
+            if(style==Technique.Bash){
+                near=Grip-Axis*.54f;far=Grip-Axis*ButtLength;
+            } else if(style is Technique.Thrust or Technique.Counter){
+                near=Grip+Axis*.84f;far=Grip+Axis*SpikeLength;
+            } else {
+                var edge=Rotation*Vector3.right*.096f;
+                near=Grip+Axis*.68f+edge;
+                far=Grip+Axis*1.020f+edge;
+            }
+        }
+    }
+}

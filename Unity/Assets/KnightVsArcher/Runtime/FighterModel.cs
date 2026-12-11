@@ -7,7 +7,7 @@ namespace KnightVsArcher
     public sealed class FighterModel
     {
         private struct Limb {public Transform Upper,Lower,Joint,End,Pad;}
-        private readonly bool knight;
+        private readonly bool knight,mercenary;
         private readonly Transform root,torso,head,sword,bow,stringGuide,sheath;
         private readonly Transform[] quiver;
         private readonly Transform arrowNock;
@@ -18,12 +18,13 @@ namespace KnightVsArcher
         private readonly Mesh cape;
         private readonly Vector3[] capeVertices;
         private readonly MeshRenderer[] firstPersonHide;
-        private readonly GothicSkin gothic;
+        private readonly BipedSkin rig;
         private readonly Mesh bowWood;
         private readonly Vector3[] bowRest,bowPose;
         private float bendBefore=-1;
-        public int RigBones=>gothic?.BoneCount??0;
-        public int RigMeshes=>gothic?.SkinnedParts??0;
+        public int RigBones=>rig?.BoneCount??0;
+        public int RigMeshes=>rig?.SkinnedParts??0;
+        public int GripHandSign=>mercenary&&rig!=null?rig.PrimaryHand*2-1:1;
         private static Material steel,edge,mid,mail,burnished,blood,green,felt,leather,brown,black,skin,bark,feather;
         private static Mesh arrowFeather,arrowPoint;
         private static readonly Vector2[] Heater={
@@ -60,11 +61,18 @@ namespace KnightVsArcher
             mail.mainTexture=texture;mail.mainTextureScale=new Vector2(2,2);
         }
 
-        public FighterModel(Transform actor,bool heavy)
+        public FighterModel(Transform actor,Side side)
         {
             Prepare();
-            root=actor;knight=heavy;
+            bool heavy=side==Side.Knight;
+            root=actor;knight=heavy;mercenary=side==Side.Mercenary;
             Figure=Group("Anatomical rig",root);
+            if(mercenary){
+                sword=Group("Pollaxe weapon pivot",root);
+                rig=BipedSkin.Build(Figure,sword,null,Side.Mercenary);
+                if(rig==null)throw new System.InvalidOperationException("The mercenary rig or its pollaxe is missing.");
+                return;
+            }
             torso=Group("Torso and waist",Figure);head=Group("Head",Figure,new Vector3(0,1.87f,0));
             var chest=Lathe("Fitted torso",new (float,float)[]{(.21f,.98f),(.239f,1.06f),(.233f,1.19f),(.287f,1.31f),(.347f,1.49f),(.30f,1.60f),(.17f,1.68f),(.122f,1.76f)},.70f,22);
             Skin("Jack under cuirass",torso,chest,heavy?mail:green);
@@ -129,7 +137,7 @@ namespace KnightVsArcher
             cape=MakeCape();
             capeVertices=cape.vertices;
             firstPersonHide=Figure.GetComponentsInChildren<MeshRenderer>(true);
-            if(heavy)gothic=GothicSkin.Build(Figure,sword,Shield);
+            if(heavy)rig=BipedSkin.Build(Figure,sword,Shield,Side.Knight);
         }
 
         private void KnightTorso()
@@ -252,12 +260,24 @@ namespace KnightVsArcher
             float dip=Mathf.Sin(rollProgress*Mathf.PI);
             Figure.localRotation=Quaternion.Euler(rollProgress*360-f.Recoil*8,0,-go*88);
             Figure.localPosition=new Vector3(go*.22f,-go*.205f-dip*.32f,0);
+            if(mercenary){
+                var polearm=PollaxePose.Sample(f,f.AttackTime);
+                Vector3 grip=polearm.Grip;
+                Quaternion rotate=polearm.Rotation;
+                if(f.Dead){
+                    grip=Vector3.Lerp(grip,root.position+root.right*.65f+root.forward*.54f+Vector3.up*.12f,go);
+                    rotate=Quaternion.Slerp(rotate,Quaternion.LookRotation(root.forward,Vector3.up),go);
+                }
+                sword.SetPositionAndRotation(grip,rotate);
+                rig.Pose(f,gait,Vector3.zero,Vector3.zero,clock,first,polearm);
+                return;
+            }
             torso.localPosition=Vector3.up*gait.Pelvis;
             torso.localRotation=Quaternion.Euler(gait.Lean*.82f+(f.Drawing?5:0),gait.Twist+f.AimBlend*21+f.GuardBlend*7,-f.Recoil*12);
             head.localPosition=new Vector3(0,1.87f+gait.Pelvis,0);
             head.localRotation=Quaternion.Euler((f.Drawing?-5:0)-gait.Lean*.61f-f.Recoil*12,f.Drawing?-13:-gait.Twist*.5f,0);
-            foreach(var renderer in firstPersonHide)renderer.enabled=!first&&gothic==null;
-            if(!first&&gothic==null) {
+            foreach(var renderer in firstPersonHide)renderer.enabled=!first&&rig==null;
+            if(!first&&rig==null) {
                 for(int i=0;i<capeVertices.Length;i++)capeVertices[i]=CapeVertex(i%13/12f,i/13/14f,clock,gait.Motion);
                 cape.vertices=capeVertices;cape.RecalculateNormals();
             }
@@ -302,8 +322,8 @@ namespace KnightVsArcher
                     right=Vector3.Lerp(right,new Vector3(-.22f,1.16f,-.065f),reach*.81f);
                 }
             }
-            if(gothic!=null){
-                gothic.Pose(f,gait,left,right,clock,first);
+            if(rig!=null){
+                rig.Pose(f,gait,left,right,clock,first);
                 return;
             }
             for(int i=0;i<2;i++){
@@ -406,7 +426,7 @@ namespace KnightVsArcher
             var removed=new HashSet<Mesh>();
             foreach(var filter in root.GetComponentsInChildren<MeshFilter>(true)){
                 Mesh mesh=filter.sharedMesh;
-                if(!mesh||mesh==arrowPoint||mesh==arrowFeather||filter.name.StartsWith("Gothic_")||IsSharedPrimitive(mesh)||!removed.Add(mesh))continue;
+                if(!mesh||mesh==arrowPoint||mesh==arrowFeather||filter.name.StartsWith("Gothic_")||filter.name=="Mercenary_Pollaxe"||IsSharedPrimitive(mesh)||!removed.Add(mesh))continue;
                 Object.Destroy(mesh);
             }
         }

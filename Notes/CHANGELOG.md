@@ -4,6 +4,13 @@ tags: [knight-vs-archer, changelog]
 
 # Knight vs Archer changelog
 
+## 1.2.0 – 2026-12-12
+
+- Added the Mercenary as a playable fighter and AI opponent, with a two-handed pollaxe, sweeps, overhead chops, a spike thrust, a butt strike, and melee parries.
+- Skinned the refined Mercenary to 65 bones, including articulated fingers and optional IK controls, and created nine editable Blender clips.
+- Added a Mercenary selection to the main menu and training, and added opponent selection in Battle settings. HUD, score, results, and replay follow the current entrants.
+- Added native checks for the Mercenary import, pollaxe timing and reach, parry and riposte, match selection, and replay capture.
+
 ## 1.1.0 – 2026-12-11
 
 - Skinned the Gothic knight’s armor and cape to an articulated skeleton, exported the set to Unity, and added six editable Blender animation studies.

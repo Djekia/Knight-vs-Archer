@@ -4,7 +4,8 @@ using UnityEngine;
 
 namespace KnightVsArcher
 {
-    public enum Side { Knight, Archer, Spectator }
+    public enum Side { Knight, Archer, Spectator, Mercenary }
+    public enum OpponentChoice { Default, Knight, Archer, Mercenary }
     public enum Venue { CastleCourtyard, PinewoodClearing, TournamentGrounds, AshenRuins }
     public enum Difficulty { Easy, Normal, Hard, Expert }
     public enum ViewMode { ThirdPerson, FirstPerson, Cinematic, Free, Arrow }
@@ -20,11 +21,13 @@ namespace KnightVsArcher
         public int distance=15, seconds=150, arrows=16, shield=100, rounds=1, graphics=2;
         public int shadowQuality=2, textureQuality=2;
         public int knightHealth=150, archerHealth=100, knightStamina=100, archerStamina=120;
+        public int mercenaryHealth=125, mercenaryStamina=115;
         public float recovery=1, damage=1, slow=.3f, sensitivity=1, cameraDistance=4.4f, fov=66, shake=.5f;
         public float master=.7f, music=.22f, combat=.8f, ambience=.32f, resolution=1, particles=.8f;
         public float aimSensitivity=.58f;
         public bool friendly=true, fps, fog=true, contact=true, blur, firstPerson, shadows=true, antialias=true;
         public Side role=Side.Knight;
+        public OpponentChoice opponent=OpponentChoice.Default;
         public Venue venue=Venue.CastleCourtyard;
         public Difficulty difficulty=Difficulty.Normal;
         public Weather weather=Weather.Cloudy;
@@ -83,6 +86,26 @@ namespace KnightVsArcher
             new("Riposte",42,10,.12f,.18f,.27f,2.01f,-8,9,1.50f,1.62f,true),
             new("Shield bash",16,20,.18f,.17f,.37f,1.34f,-10,10,1.27f,1.32f),
         };
+        private static readonly Strike[] PollaxeMoves={
+            new("Pollaxe sweep",37,17,.31f,.22f,.40f,2.0f,-82,79,1.48f,1.26f),
+            new("Overhead chop",46,22,.385f,.22f,.49f,1.99f,-12,10,2.52f,.44f),
+            new("Diagonal hew",40,19,.32f,.205f,.43f,2.01f,-65,62,2.17f,.72f),
+            new("Spike thrust",33,14,.255f,.18f,.34f,2.44f,-3,4,1.49f,1.38f,true),
+            new("Heavy pollaxe blow",58,30,.50f,.23f,.57f,2.03f,65,-62,2.28f,.56f),
+            new("Short chop",23,11,.17f,.16f,.29f,1.72f,48,-46,1.40f,1.24f),
+            new("Charging hew",48,25,.30f,.22f,.47f,2.10f,-66,42,1.67f,1.22f),
+            new("Pollaxe riposte",44,14,.14f,.185f,.36f,2.36f,-13,7,1.48f,1.52f,true),
+            new("Butt strike",23,15,.185f,.15f,.28f,1.33f,-12,15,1.30f,1.20f,true),
+        };
+        public static Strike Move(Side side,Technique technique)=>(side==Side.Mercenary?PollaxeMoves:Moves)[(int)technique];
+        public static Side GetRival(Side role,OpponentChoice option)
+        {
+            Side fallback=role is Side.Archer or Side.Mercenary?Side.Knight:Side.Archer;
+            if(option==OpponentChoice.Default)return fallback;
+            Side selected=option switch {OpponentChoice.Knight=>Side.Knight,OpponentChoice.Archer=>Side.Archer,OpponentChoice.Mercenary=>Side.Mercenary,_=>fallback};
+            return selected==role||role==Side.Spectator&&selected==Side.Knight?fallback:selected;
+        }
+        public static Side NextTrainingFighter(Side role)=>role switch {Side.Knight=>Side.Archer,Side.Archer=>Side.Mercenary,_=>Side.Knight};
         public static readonly float[] Reaction={.34f,.22f,.145f,.105f};
         public static readonly float[] Error={.095f,.054f,.031f,.017f};
         public static readonly float[] Mistake={.33f,.19f,.10f,.065f};
@@ -91,9 +114,11 @@ namespace KnightVsArcher
         public static float Yaw(Vector3 v)=>Mathf.Atan2(v.x,v.z)*Mathf.Rad2Deg;
         public static Vector3 Axis(float yaw)=>Quaternion.Euler(0,yaw,0)*Vector3.forward;
         public static float Speed(float draw)=>Mathf.Lerp(17,57,Mathf.Pow(Mathf.Clamp01(draw),.82f));
-        public static float Armor(Side side,Region location)=>side==Side.Knight?location switch {
-            Region.Head=>.51f,Region.Torso=>.48f,Region.Arm=>.29f,_=>.33f,
-        }:location switch {Region.Head=>.09f,Region.Torso=>.19f,Region.Arm=>.10f,_=>.12f};
+        public static float Armor(Side side,Region location)=>side switch {
+            Side.Knight=>location switch {Region.Head=>.51f,Region.Torso=>.48f,Region.Arm=>.29f,_=>.33f},
+            Side.Mercenary=>location switch {Region.Head=>.44f,Region.Torso=>.32f,Region.Arm=>.23f,_=>.27f},
+            _=>location switch {Region.Head=>.09f,Region.Torso=>.19f,Region.Arm=>.10f,_=>.12f},
+        };
         public static float ArrowDamage(float speed,float angle,Region location,Side side)
         {
             float locationMultiplier=location switch {Region.Head=>1.48f,Region.Arm=>.73f,Region.Leg=>.84f,_=>1};

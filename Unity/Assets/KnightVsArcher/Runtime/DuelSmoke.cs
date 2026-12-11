@@ -9,24 +9,24 @@ namespace KnightVsArcher
         private IEnumerator Start()
         {
             var g=GetComponent<DuelGame>();
-            g.Settings.graphics=0;g.Settings.shadows=false;g.Settings.master=0;g.Settings.particles=0;
+            g.Settings.graphics=0;g.Settings.shadows=false;g.Settings.master=0;g.Settings.particles=0;g.Settings.opponent=OpponentChoice.Default;
             foreach(int distance in new[]{5,15,20}){
                 g.Settings.distance=distance;g.StartDuel(Side.Spectator,true);
                 if(!Check(Mathf.Abs(g.Range-distance)<.001f,"Spawn separation "+distance))yield break;
-                if(!Check(g.Knight.Model.RigMeshes==2&&g.Knight.Model.RigBones>=55,"Gothic armor and cape use the imported skeleton"))yield break;
+                if(!Check(g.Left.Model.RigMeshes==2&&g.Left.Model.RigBones>=55,"Gothic armor and cape use the imported skeleton"))yield break;
                 yield return null;
             }
 
             g.Settings.distance=5;g.StartDuel(Side.Spectator,true);
-            Fighter k=g.Knight,a=g.Archer;
+            Fighter k=g.Left,a=g.Right;
             yield return new WaitForFixedUpdate();
-            g.TestKnight=new Intent{Yaw=0,Move=Vector3.right,Sprint=true};
+            g.TestLeft=new Intent{Yaw=0,Move=Vector3.right,Sprint=true};
             yield return new WaitForSeconds(.32f);
             if(!Check(k.Grounded&&k.Sprint&&k.Motion.x>4.4f,"Knight drives a directional sprint through the skinned rig"))yield break;
             float knightGround=k.Position.y;
-            g.TestKnight=new Intent{Yaw=0,Move=Vector3.right,Jump=true};
+            g.TestLeft=new Intent{Yaw=0,Move=Vector3.right,Jump=true};
             yield return new WaitForFixedUpdate();
-            g.TestKnight=new Intent{Yaw=0};
+            g.TestLeft=new Intent{Yaw=0};
             yield return new WaitForSeconds(.23f);
             if(!Check(!k.Grounded&&k.Position.y-knightGround>.45f,"Knight enters a loaded airborne stance"))yield break;
             for(int ticks=0;ticks<84&&!k.Grounded;ticks++)yield return new WaitForFixedUpdate();
@@ -35,49 +35,49 @@ namespace KnightVsArcher
             DuelGait.Solve(Vector3.zero,stable,Vector3.right,.42f,.42f,out var joint,out var end);
             if(!Check(Mathf.Abs(joint.magnitude-.42f)<.001f&&Mathf.Abs(Vector3.Distance(joint,end)-.42f)<.001f,"Two-bone solve preserves segment length for a parallel pole"))yield break;
 
-            g.StartDuel(Side.Spectator,true);k=g.Knight;a=g.Archer;
+            g.StartDuel(Side.Spectator,true);k=g.Left;a=g.Right;
             yield return new WaitForFixedUpdate();
-            g.TestArcher=new Intent{Yaw=180,Move=Vector3.back,Sprint=true};
+            g.TestRight=new Intent{Yaw=180,Move=Vector3.back,Sprint=true};
             yield return new WaitForSeconds(.32f);
             if(!Check(a.Grounded&&a.Sprint&&a.Motion.magnitude>4.7f&&a.StepCycle>2,"Archer accelerates into its grounded sprint cycle"))yield break;
             float ground=a.Position.y;
-            g.TestArcher=new Intent{Yaw=180,Move=Vector3.back,Jump=true};
+            g.TestRight=new Intent{Yaw=180,Move=Vector3.back,Jump=true};
             yield return new WaitForFixedUpdate();
-            g.TestArcher=new Intent{Yaw=180,Move=Vector3.back};
+            g.TestRight=new Intent{Yaw=180,Move=Vector3.back};
             yield return new WaitForSeconds(.24f);
             if(!Check(!a.Grounded&&a.Position.y-ground>.55f,"Archer leaves ground with an airborne pose"))yield break;
             float oldVelocity=a.Body.linearVelocity.y;
-            g.TestArcher=new Intent{Yaw=180,Jump=true};
+            g.TestRight=new Intent{Yaw=180,Jump=true};
             yield return new WaitForFixedUpdate();
-            g.TestArcher=new Intent{Yaw=180};
+            g.TestRight=new Intent{Yaw=180};
             yield return new WaitForFixedUpdate();
             if(!Check(a.Body.linearVelocity.y<oldVelocity+.1f,"Airborne jump press does not apply a second impulse"))yield break;
             for(int i=0;i<84&&!a.Grounded;i++)yield return new WaitForFixedUpdate();
             if(!Check(a.Grounded&&a.Land>.12f&&Mathf.Abs(a.Position.y-ground)<.055f,"Archer lands into the compression pose"))yield break;
 
-            g.StartDuel(Side.Spectator,true);k=g.Knight;a=g.Archer;
+            g.StartDuel(Side.Spectator,true);k=g.Left;a=g.Right;
             int stock=a.Ammo;
-            g.TestArcher=new Intent{Yaw=180,Aim=Vector3.back,Draw=true,AimHeld=true};
+            g.TestRight=new Intent{Yaw=180,Aim=Vector3.back,Draw=true,AimHeld=true};
             yield return new WaitForSeconds(.08f);
             if(!Check(a.Nocking&&a.Draw==0,"Archer reaches for an arrow before drawing"))yield break;
             yield return new WaitForSeconds(.33f);
             if(!Check(a.Drawing&&a.Draw>.16f&&a.AimBlend>.82f,"Archer builds draw power in the aim stance"))yield break;
-            g.TestArcher=new Intent{Yaw=180,Draw=true,CancelDraw=true};
+            g.TestRight=new Intent{Yaw=180,Draw=true,CancelDraw=true};
             yield return new WaitForFixedUpdate();
-            g.TestArcher=new Intent{Yaw=180,Draw=true};
+            g.TestRight=new Intent{Yaw=180,Draw=true};
             yield return new WaitForSeconds(.11f);
             if(!Check(!a.Drawing&&a.Ammo==stock,"Cancel does not fire or restart while attack stays held"))yield break;
-            g.TestArcher=new Intent{Yaw=180};
+            g.TestRight=new Intent{Yaw=180};
             yield return new WaitForFixedUpdate();
-            g.TestArcher=new Intent{Yaw=180,Aim=Vector3.back,Draw=true,AimHeld=true};
+            g.TestRight=new Intent{Yaw=180,Aim=Vector3.back,Draw=true,AimHeld=true};
             yield return new WaitForSeconds(.53f);
-            g.TestArcher=new Intent{Yaw=180,Aim=Vector3.back,Release=true};
+            g.TestRight=new Intent{Yaw=180,Aim=Vector3.back,Release=true};
             yield return new WaitForFixedUpdate();
-            g.TestArcher=new Intent{Yaw=180};
+            g.TestRight=new Intent{Yaw=180};
             yield return new WaitForFixedUpdate();
             if(!Check(a.Stats.Fired==1&&a.Ammo==stock-1&&a.Release>.10f,"Releasing the bow fires once and plays follow-through"))yield break;
 
-            g.StartDuel(Side.Spectator,true);k=g.Knight;a=g.Archer;
+            g.StartDuel(Side.Spectator,true);k=g.Left;a=g.Right;
             yield return new WaitForFixedUpdate();
             k.Simulate(new Intent{Guard=true,Yaw=0},.19f,g);
             Physics.SyncTransforms();
@@ -99,7 +99,7 @@ namespace KnightVsArcher
             if(!Check(k.Health<k.MaxHealth&&a.Stats.Landed==1,"Unguarded projectile damages body"))yield break;
 
             g.StartDuel(Side.Spectator,true);
-            k=g.Knight;a=g.Archer;
+            k=g.Left;a=g.Right;
             a.Body.position=k.Position+Vector3.forward*1.33f;
             a.transform.position=a.Body.position;
             yield return new WaitForFixedUpdate();
@@ -111,12 +111,54 @@ namespace KnightVsArcher
             g.Settings.distance=15;g.Settings.seconds=4;
             g.StartDuel(Side.Spectator);
             yield return new WaitForSecondsRealtime(4.75f);
-            if(!Check(g.Ended&&g.Archer.Stats.Fired>0,"Native AI duel reaches result"))yield break;
+            if(!Check(g.Ended&&g.Right.Stats.Fired>0,"Native AI duel reaches result"))yield break;
             yield return new WaitForSecondsRealtime(1.85f);
             if(!Check(g.State==DuelGame.ScreenState.Results&&g.ReplayAvailable,"Results and replay data"))yield break;
             g.Replay();
             yield return null;
             if(!Check(g.Replaying,"Replay mode starts"))yield break;
+
+            g.Settings.distance=5;g.Settings.opponent=OpponentChoice.Knight;
+            g.StartDuel(Side.Mercenary,true);
+            var merc=g.Controlled;
+            var opponent=g.Right;
+            if(!Check(merc.Side==Side.Mercenary&&opponent.Side==Side.Knight&&merc.Model.RigMeshes==1&&merc.Model.RigBones>=60,
+                "The roster starts a playable, skinned Mercenary versus Knight"))yield break;
+            opponent.Body.position=merc.Position+Vector3.forward*1.79f;
+            opponent.transform.position=opponent.Body.position;
+            yield return new WaitForFixedUpdate();
+            g.TestLeft=new Intent{Strike=Technique.Thrust,Yaw=0};
+            yield return new WaitForFixedUpdate();
+            g.TestLeft=new Intent{Yaw=0};
+            if(!Check(opponent.Health==opponent.MaxHealth,"The pollaxe waits for its thrust active frames"))yield break;
+            yield return new WaitForSeconds(.50f);
+            if(!Check(opponent.Health<opponent.MaxHealth&&merc.Stats.Hits==1,"The pollaxe spike hits once at reach"))yield break;
+
+            g.StartDuel(Side.Mercenary,true);merc=g.Controlled;opponent=g.Right;
+            opponent.Body.position=merc.Position+Vector3.forward*1.26f;
+            opponent.transform.position=opponent.Body.position;
+            g.TestLeft=new Intent{Guard=true,Yaw=0};
+            yield return new WaitForSeconds(.14f);
+            g.TestRight=new Intent{Strike=Technique.Horizontal,Yaw=180};
+            yield return new WaitForFixedUpdate();
+            g.TestRight=new Intent{Yaw=180};
+            yield return new WaitForSeconds(.38f);
+            if(!Check(merc.Health==merc.MaxHealth&&merc.Riposte>0&&merc.Energy<merc.MaxEnergy,
+                "The Mercenary parries in melee and earns a riposte"))yield break;
+
+            g.Settings.opponent=OpponentChoice.Archer;
+            g.StartDuel(Side.Mercenary,true);
+            if(!Check(g.Controlled.Side==Side.Mercenary&&g.Right.Side==Side.Archer,"The Mercenary can face the Archer"))yield break;
+            g.Settings.opponent=OpponentChoice.Mercenary;
+            g.StartDuel(Side.Archer,true);
+            if(!Check(g.Controlled.Side==Side.Archer&&g.Left.Side==Side.Mercenary,"The Archer can face a Mercenary opponent"))yield break;
+            g.Settings.seconds=3;
+            g.StartDuel(Side.Spectator);
+            if(!Check(g.Controlled==null&&g.Left.Side==Side.Knight&&g.Right.Side==Side.Mercenary,"Spectator selects the Mercenary matchup"))yield break;
+            yield return new WaitForSecondsRealtime(5.24f);
+            if(!Check(g.Ended&&g.State==DuelGame.ScreenState.Results&&g.ReplayAvailable,
+                "A Mercenary match reaches results and captures replay data"))yield break;
+
             Debug.Log("KVA native smoke: PASS");
             Application.Quit(0);
         }

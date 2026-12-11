@@ -31,8 +31,9 @@ namespace KnightVsArcher
         public DuelArena Arena {get;private set;}
         public DuelAudio Audio {get;private set;}
         public DuelCamera View {get;private set;}
-        public Fighter Knight {get;private set;}
-        public Fighter Archer {get;private set;}
+        public Fighter Left {get;private set;}
+        public Fighter Right {get;private set;}
+        public Fighter Controlled=>Left?.Side==Role?Left:Right?.Side==Role?Right:null;
         public Side Role {get;private set;}
         public Side? Winner {get;private set;}
         public ScreenState State {get;private set;}
@@ -44,15 +45,16 @@ namespace KnightVsArcher
         public bool SettingsFromMenu=>previousState==ScreenState.Menu;
         public bool ReplayAvailable=>tape.Count>4;
         public int RoundNumber {get;private set;}
-        public int KnightScore {get;private set;}
-        public int ArcherScore {get;private set;}
+        public int LeftScore {get;private set;}
+        public int RightScore {get;private set;}
         public int HistoryCount=>PlayerPrefs.GetInt("KVA-finished",0);
         public int HistoryKnight=>PlayerPrefs.GetInt("KVA-winsKnight",0);
         public int HistoryArcher=>PlayerPrefs.GetInt("KVA-winsArcher",0);
+        public int HistoryMercenary=>PlayerPrefs.GetInt("KVA-winsMercenary",0);
         public RenderTexture ScaledFrame=>post.Output;
-        public bool NextRound=>!Training&&RoundNumber<Rules.rounds&&Mathf.Max(KnightScore,ArcherScore)<Rules.rounds/2+1;
+        public bool NextRound=>!Training&&RoundNumber<Rules.rounds&&Mathf.Max(LeftScore,RightScore)<Rules.rounds/2+1;
         public float Clock {get;private set;}
-        public float Range => Knight!=null&&Archer!=null?DuelRules.Flat(Knight.Position-Archer.Position).magnitude:0;
+        public float Range => Left!=null&&Right!=null?DuelRules.Flat(Left.Position-Right.Position).magnitude:0;
         public float FPS {get;private set;}=60;
         public float ReplaySeconds=>playhead-tapeOrigin;
         public Vector3 LastImpact {get;private set;}
@@ -63,12 +65,12 @@ namespace KnightVsArcher
         public float AnnounceUntil {get;private set;}
         public float ToastUntil {get;private set;}
         private Transform matchRoot;
-        private DuelBrain knightBrain,archerBrain;
+        private DuelBrain leftBrain,rightBrain;
         private DuelInterface hud;
         private DuelPost post;
         private ArmoryDisplay armory;
         private bool automated;
-        internal Intent? TestKnight,TestArcher;
+        internal Intent? TestLeft,TestRight;
         private ScreenState previousState;
         private float finishWall,lastCapture,visualClock,playhead,tapeOrigin;
         private int replayFrame;
@@ -78,7 +80,7 @@ namespace KnightVsArcher
         private readonly List<DuelSnapshot> tape=new();
         private readonly RaycastHit[] query=new RaycastHit[48];
         private readonly Collider[] overlap=new Collider[24];
-        private float knightStep,archerStep;
+        private float leftStep,rightStep;
         private ParticleSystem effects;
         private Material trailMat;
         private const float Step=.01f;
@@ -116,22 +118,26 @@ namespace KnightVsArcher
         public void StartDuel(Side side,bool training=false,bool series=false,bool preserveRules=false)
         {
             armory?.Hide();
-            if(!series){ KnightScore=0;ArcherScore=0;RoundNumber=1; Stationary=training; }
-            Role=side; Training=training; Ended=false; Slow=false; Winner=null;
-            TestKnight=TestArcher=null;
             if(!preserveRules||Rules==null)Rules=Settings.Snapshot();
-            Clock=finishWall=lastCapture=visualClock=Flash=0;LastImpactUntil=0;knightStep=archerStep=0;
+            Side rival=DuelRules.GetRival(side,Rules.opponent);
+            Side leftSide=side==Side.Spectator?Side.Knight:side==Side.Archer?rival:side;
+            Side rightSide=side==Side.Archer?Side.Archer:rival;
+            if(Left!=null&&(Left.Side!=leftSide||Right.Side!=rightSide))series=false;
+            if(!series){ LeftScore=0;RightScore=0;RoundNumber=1; Stationary=training; }
+            Role=side; Training=training; Ended=false; Slow=false; Winner=null;
+            TestLeft=TestRight=null;
+            Clock=finishWall=lastCapture=visualClock=Flash=0;LastImpactUntil=0;leftStep=rightStep=0;
             tape.Clear();numbers.Clear();projectiles.Clear();ClearQueue();
             if(matchRoot){
-                Knight.Model.Dispose();Archer.Model.Dispose();
+                Left.Model.Dispose();Right.Model.Dispose();
                 matchRoot.gameObject.SetActive(false);Destroy(matchRoot.gameObject);
             }
             bool rebuild=Arena==null||Arena.Venue!=Rules.venue||!preserveRules;
             if(rebuild){Arena?.Dispose();Arena=new DuelArena(transform,Rules,8742+(int)Rules.venue*137);}
             matchRoot=DuelMeshes.Group("Current round",transform);
-            Knight=Spawn(Side.Knight,new Vector3(0,.016f,-Rules.distance/2f),0);
-            Archer=Spawn(Side.Archer,new Vector3(0,.016f,Rules.distance/2f),180);
-            knightBrain=new DuelBrain();archerBrain=new DuelBrain();
+            Left=Spawn(leftSide,new Vector3(0,.016f,-Rules.distance/2f),0);
+            Right=Spawn(rightSide,new Vector3(0,.016f,Rules.distance/2f),180);
+            leftBrain=new DuelBrain();rightBrain=new DuelBrain();
             CreateEffects();
             ApplyGraphics();
             Audio.Apply(Settings);
@@ -139,7 +145,11 @@ namespace KnightVsArcher
             State=ScreenState.Match;
             Time.timeScale=1;Time.fixedDeltaTime=Step;
             ShowCall(training?"Training":side==Side.Spectator?"Watch the duel":"Fight",1.25f);
-            if(training) ShowToast(side==Side.Archer?"Hold attack to draw, then release to shoot.":"Approach, strike, and manage stamina. Enable sparring from the pause menu.",6);
+            if(training) ShowToast(side switch {
+                Side.Archer=>"Hold attack to draw, then release to shoot.",
+                Side.Mercenary=>"Use the spike at reach, the butt strike up close, and guard to parry.",
+                _=>"Approach, strike, and manage stamina. Enable sparring from the pause menu.",
+            },6);
             else ToastUntil=0;
             Physics.SyncTransforms();
             View.Step(.016f,Vector3.zero);
@@ -151,7 +161,7 @@ namespace KnightVsArcher
             var root=DuelMeshes.Group(side.ToString(),matchRoot,pos);
             root.localEulerAngles=new Vector3(0,yaw,0);
             var fighter=root.gameObject.AddComponent<Fighter>();
-            fighter.Bind(side,Rules,new FighterModel(root,side==Side.Knight));
+            fighter.Bind(side,Rules,new FighterModel(root,side));
             return fighter;
         }
         public void MainMenu()
@@ -189,7 +199,7 @@ namespace KnightVsArcher
             State=ScreenState.Match;ApplyTime();LockCursor();
         }
         public void Restart()=>StartDuel(Role,Training,true);
-        public void SwitchTraining()=>StartDuel(Role==Side.Knight?Side.Archer:Side.Knight,true,true);
+        public void SwitchTraining()=>StartDuel(DuelRules.NextTrainingFighter(Role),true,true);
         public void ToggleSpar(){
             Stationary=!Stationary;Resume();
             ShowToast(Stationary?"Practice target":"Sparring AI active",2);
@@ -246,8 +256,8 @@ namespace KnightVsArcher
             if(Down(Button.Camera)){View.Flip();LockCursor();}
             if(Down(Button.Arrow)){View.Arrow();LockCursor();}
             if(Down(Button.Slow)){Slow=!Slow;ApplyTime();ShowToast(Slow?"Slow motion":"Normal speed");}
-            if(Down(Button.Target)&&Role==Side.Knight){View.Lock=!View.Lock;ShowToast(View.Lock?"Target locked":"Target unlocked");}
-            View.Aiming=Role==Side.Archer&&Archer.Bow&&Held(Button.Guard);
+            if(Down(Button.Target)&&Role is Side.Knight or Side.Mercenary){View.Lock=!View.Lock;ShowToast(View.Lock?"Target locked":"Target unlocked");}
+            View.Aiming=Controlled?.Bow==true&&Held(Button.Guard);
             if(Cursor.lockState==CursorLockMode.Locked)View.Mouse(Input.GetAxisRaw("Mouse X"),Input.GetAxisRaw("Mouse Y"));
             if(Role==Side.Spectator)return;
             queuedDodge|=Down(Button.Dodge);queuedSwap|=Down(Button.Switch);
@@ -276,7 +286,7 @@ namespace KnightVsArcher
         }
         private Intent Human(Fighter unit,Fighter other)
         {
-            float yaw=Role==Side.Knight&&View.Lock?DuelRules.Yaw(other.Position-unit.Position):View.Yaw;
+            float yaw=View.Lock?DuelRules.Yaw(other.Position-unit.Position):View.Yaw;
             return new Intent{Move=MoveVector(yaw),Aim=View.Aim(unit,other),Yaw=yaw,Sprint=Held(Button.Sprint),Guard=Held(Button.Guard),
                 Draw=Held(Button.Attack)&&!queuedRelease,Release=queuedRelease,Swap=queuedSwap,Dodge=queuedDodge,Strike=queuedAttack,
                 Jump=queuedJump,AimHeld=Role==Side.Archer&&unit.Bow&&Held(Button.Guard),CancelDraw=queuedCancelDraw};
@@ -290,24 +300,24 @@ namespace KnightVsArcher
         {
             visualClock+=dt;
             if(Ended){
-                if(Knight.Dead)Knight.Death+=dt;
-                if(Archer.Dead)Archer.Death+=dt;
+                if(Left.Dead)Left.Death+=dt;
+                if(Right.Dead)Right.Death+=dt;
                 return;
             }
             Clock+=dt;
-            Intent a=Role==Side.Knight?Human(Knight,Archer):knightBrain.Choose(this,Knight,Archer,Training&&Stationary);
-            Intent b=Role==Side.Archer?Human(Archer,Knight):archerBrain.Choose(this,Archer,Knight,Training&&Stationary);
-            if(automated){a=TestKnight??a;b=TestArcher??b;}
+            Intent a=Role==Left.Side?Human(Left,Right):leftBrain.Choose(this,Left,Right,Training&&Stationary);
+            Intent b=Role==Right.Side?Human(Right,Left):rightBrain.Choose(this,Right,Left,Training&&Stationary);
+            if(automated){a=TestLeft??a;b=TestRight??b;}
             ClearQueue();
-            Knight.Simulate(a,dt,this);Archer.Simulate(b,dt,this);
+            Left.Simulate(a,dt,this);Right.Simulate(b,dt,this);
             Physics.SyncTransforms();
-            Sweep(Knight,Archer,dt);
-            if(!Ended)Sweep(Archer,Knight,dt);
+            Sweep(Left,Right,dt);
+            if(!Ended)Sweep(Right,Left,dt);
             if(!Ended)AdvanceArrows(dt);
-            Foot(Knight,ref knightStep);Foot(Archer,ref archerStep);
+            Foot(Left,ref leftStep);Foot(Right,ref rightStep);
             if(!Training&&!Ended&&Clock>=Rules.seconds){
-                float ratio=Knight.Health/Knight.MaxHealth-Archer.Health/Archer.MaxHealth;
-                End(Mathf.Abs(ratio)<.004f?null:ratio>0?Side.Knight:Side.Archer);
+                float ratio=Left.Health/Left.MaxHealth-Right.Health/Right.MaxHealth;
+                End(Mathf.Abs(ratio)<.004f?null:ratio>0?Left.Side:Right.Side);
             }
         }
         private void Foot(Fighter u,ref float last)
@@ -321,7 +331,7 @@ namespace KnightVsArcher
         private void Sweep(Fighter attacker,Fighter defender,float dt)
         {
             if(!(attacker.Attack is Technique style)||defender.Dead)return;
-            Strike move=DuelRules.Moves[(int)style];
+            Strike move=DuelRules.Move(attacker.Side,style);
             attacker.BladePose(attacker.AttackTime,out var hand0,out var tip0);
             attacker.AttackTime+=dt;
             if(attacker.AttackTime>=move.Duration){attacker.Attack=null;return;}
@@ -349,11 +359,12 @@ namespace KnightVsArcher
                 return;
             }
             if(defender.DodgeLeft>0&&defender.DodgeAge>.04f&&defender.DodgeAge<.23f){defender.Stats.Dodged++;return;}
-            if(defender.Side==Side.Archer&&!defender.Bow&&defender.Guard&&Vector3.Dot(defender.Facing,DuelRules.Flat(attacker.Position-defender.Position).normalized)>.56f&&defender.Spend(10)){
+            float parryCost=defender.Side==Side.Mercenary?Mathf.Lerp(11,19,move.Damage/55):10;
+            if(defender.Side!=Side.Knight&&!defender.Bow&&defender.Guard&&Vector3.Dot(defender.Facing,DuelRules.Flat(attacker.Position-defender.Position).normalized)>.56f&&defender.Spend(parryCost)){
                 defender.Riposte=.63f;attacker.Stagger=.17f;Impact(best.Point,true,"shield");return;
             }
             float force=style==Technique.Bash?1.30f:Mathf.Min(.87f,move.Damage/56);
-            float amount=move.Damage*(attacker.Side==Side.Knight?1:.65f)*(1-DuelRules.Armor(defender.Side,best.Part)*.5f);
+            float amount=move.Damage*(attacker.Side==Side.Archer?.65f:1)*(1-DuelRules.Armor(defender.Side,best.Part)*.5f);
             if(best.Part==Region.Head)amount*=1.18f;
             attacker.Stats.Hits++;
             Deal(attacker,defender,amount,best.Point,force);
@@ -385,7 +396,7 @@ namespace KnightVsArcher
                 if(target!=null&&target.HitParts.TryGetValue(sample.collider,out Region part)){
                     if(part==Region.Shield&&Vector3.Dot(delta,target.Facing)>0)continue;
                     best=new Hit{Point=sample.point,Normal=sample.normal,Distance=sample.distance,Part=part};
-                } else if(world&&!sample.collider.isTrigger&&sample.collider.attachedRigidbody!=Knight.Body&&sample.collider.attachedRigidbody!=Archer.Body)
+                } else if(world&&!sample.collider.isTrigger&&sample.collider.attachedRigidbody!=Left.Body&&sample.collider.attachedRigidbody!=Right.Body)
                     best=new Hit{Point=sample.point,Normal=sample.normal,Distance=sample.distance,World=true};
             }
             return !float.IsPositiveInfinity(best.Distance);
@@ -437,7 +448,7 @@ namespace KnightVsArcher
                 if(a.Stuck)continue;
                 a.Age+=dt;
                 a.Velocity=(a.Velocity+Physics.gravity*dt)*(1-.063f*dt);
-                var target=a.Owner==Knight?Archer:Knight;
+                var target=a.Owner==Left?Right:Left;
                 Vector3 next=a.Position+a.Velocity*dt;
                 if(!Cast(a.Position,next,0,target.Dead||a.Rebounded?null:target,a.Owner,true,out Hit hit)){
                     a.Position=next;
@@ -460,7 +471,7 @@ namespace KnightVsArcher
                     continue;
                 }
                 float incidence=Mathf.Clamp01(-Vector3.Dot(direction,hit.Normal));
-                if(target.Side==Side.Knight&&DuelRules.Armor(target.Side,hit.Part)>.42f&&(incidence<.33f||speed<20)){
+                if(target.Side!=Side.Archer&&DuelRules.Armor(target.Side,hit.Part)>.42f&&(incidence<.33f||speed<20)){
                     Bounce(a,hit);continue;
                 }
                 a.Owner.Stats.Landed++;
@@ -489,7 +500,7 @@ namespace KnightVsArcher
             int dealt=target.Hurt(baseDamage*Rules.damage,attacker.Position,force,Training&&Rules.friendly);
             attacker.Stats.Damage+=dealt;
             numbers.Add((p,dealt,Time.unscaledTime+.64f));
-            Impact(p,target.Side==Side.Knight,target.Side==Side.Knight?"steel":"wood");
+            Impact(p,target.Side!=Side.Archer,target.Side!=Side.Archer?"steel":"wood");
             if(target.Side==Role)Flash=1;
             if(target.Dead) End(attacker.Side);
         }
@@ -503,13 +514,15 @@ namespace KnightVsArcher
             if(Ended)return;
             Winner=winner;Ended=true;State=ScreenState.Finish;finishWall=0;
             if(!Training){
-                if(winner==Side.Knight)KnightScore++;
-                if(winner==Side.Archer)ArcherScore++;
+                if(winner==Left.Side)LeftScore++;
+                if(winner==Right.Side)RightScore++;
             }
             if(!Training&&!automated){
                 PlayerPrefs.SetInt("KVA-finished",HistoryCount+1);
-                if(winner==Side.Knight)PlayerPrefs.SetInt("KVA-winsKnight",HistoryKnight+1);
-                if(winner==Side.Archer)PlayerPrefs.SetInt("KVA-winsArcher",HistoryArcher+1);
+                if(winner.HasValue){
+                    string key="KVA-wins"+winner.Value;
+                    PlayerPrefs.SetInt(key,PlayerPrefs.GetInt(key,0)+1);
+                }
                 PlayerPrefs.Save();
             }
             ShowCall(winner.HasValue?winner+" wins":"Draw",1.45f);
@@ -553,8 +566,8 @@ namespace KnightVsArcher
                 }
                 bool first=View.Mode==ViewMode.FirstPerson&&!Ended;
                 if(!Replaying) {
-                    Knight.Model.Pose(Knight,first&&Role==Side.Knight,visualClock);
-                    Archer.Model.Pose(Archer,first&&Role==Side.Archer,visualClock);
+                    Left.Model.Pose(Left,first&&Role==Left.Side,visualClock);
+                    Right.Model.Pose(Right,first&&Role==Right.Side,visualClock);
                     if(visualClock>=lastCapture+.042f||tape.Count==0)Capture();
                 }
                 Arena.Tick(Replaying?playhead:visualClock);
@@ -566,14 +579,14 @@ namespace KnightVsArcher
         private void Capture()
         {
             lastCapture=visualClock;
-            tape.Add(new DuelSnapshot(visualClock,Clock,Knight,Archer,projectiles));
+            tape.Add(new DuelSnapshot(visualClock,Clock,Left,Right,projectiles));
             while(tape.Count>2&&tape[1].At<visualClock-10.04f)tape.RemoveAt(0);
         }
         public void Replay()
         {
             if(!ReplayAvailable)return;
             State=ScreenState.Replay;replayFrame=0;playhead=tapeOrigin=tape[0].At;
-            Knight.Body.isKinematic=true;Archer.Body.isKinematic=true;
+            Left.Body.isKinematic=true;Right.Body.isKinematic=true;
             View.Cinema();FreeCursor();Time.timeScale=0;
         }
         private void UpdateReplay(float dt)
@@ -582,11 +595,11 @@ namespace KnightVsArcher
             while(replayFrame+1<tape.Count&&tape[replayFrame+1].At<=playhead)replayFrame++;
             if(replayFrame+1>=tape.Count){StopReplay();return;}
             var a=tape[replayFrame];var b=tape[replayFrame+1];
-            a.Apply(b,Mathf.InverseLerp(a.At,b.At,playhead),Knight,Archer,projectiles,playhead);
+            a.Apply(b,Mathf.InverseLerp(a.At,b.At,playhead),Left,Right,projectiles,playhead);
         }
         private void StopReplay()
         {
-            var end=tape[^1];end.Apply(end,1,Knight,Archer,projectiles,end.At);
+            var end=tape[^1];end.Apply(end,1,Left,Right,projectiles,end.At);
             State=ScreenState.Results;
             View.Step(.04f,Vector3.zero);
         }

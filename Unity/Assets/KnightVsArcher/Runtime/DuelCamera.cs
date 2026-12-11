@@ -19,9 +19,10 @@ namespace KnightVsArcher
         public void Reset(Side side)
         {
             Mode=side==Side.Spectator?ViewMode.Cinematic:game.Settings.firstPerson?ViewMode.FirstPerson:ViewMode.ThirdPerson;
-            Yaw=side==Side.Archer?180+(Mode==ViewMode.ThirdPerson?Mathf.Asin(.78f/game.Rules.distance)*Mathf.Rad2Deg:0):0;
+            bool right=game.Right?.Side==side;
+            Yaw=right?180+(side==Side.Archer&&Mode==ViewMode.ThirdPerson?Mathf.Asin(.78f/game.Rules.distance)*Mathf.Rad2Deg:0):0;
             Pitch=side==Side.Archer?-.24f:.27f;
-            Lock=side==Side.Knight;Aiming=false;kick=cuts=0;shot=0;snap=true;
+            Lock=side is Side.Knight or Side.Mercenary;Aiming=false;kick=cuts=0;shot=0;snap=true;
             free=Camera.transform.position;
         }
         public void Flip()
@@ -57,8 +58,8 @@ namespace KnightVsArcher
         }
         public void Step(float dt,Vector3 fly)
         {
-            if(game.Knight==null||game.Archer==null)return;
-            var a=game.Knight;var b=game.Archer;var u=game.Role==Side.Archer?b:a;var other=u==a?b:a;
+            if(game.Left==null||game.Right==null)return;
+            var a=game.Left;var b=game.Right;var u=game.Controlled??a;var other=u==a?b:a;
             Vector3 eye,target;
             float range=Vector3.Distance(a.Position,b.Position), limit=game.Arena.Limit-.37f;
             bool wholeMatch=game.Ended||game.Replaying;
@@ -77,14 +78,14 @@ namespace KnightVsArcher
                 target=Vector3.Lerp(a.Position,b.Position,.5f)+Vector3.up*1.13f;
                 if(game.LastImpactUntil>game.Clock&&!wholeMatch)target=Vector3.Lerp(target,game.LastImpact,.25f);
                 if(game.Ended&&!game.Replaying&&game.Winner.HasValue){
-                    Fighter down=game.Winner==Side.Knight?b:a;
+                    Fighter down=game.Winner==a.Side?b:a;
                     if(down.Dead)target=Vector3.Lerp(target,down.Position+Vector3.up*.81f,.65f);
                 }
                 float yaw=DuelRules.Yaw(b.Position-a.Position)+degrees+Mathf.Sin(cuts*.21f)*8;
                 eye=target+DuelRules.Axis(yaw)*Mathf.Max(4.9f,range*(game.Ended?.61f:.77f)+1.75f);
                 eye.y=height+range*.064f;
             } else {
-                if(Lock&&u==a){
+                if(Lock){
                     Yaw=Mathf.LerpAngle(Yaw,DuelRules.Yaw(other.Position-u.Position),1-Mathf.Exp(-dt*13));
                     Pitch=Mathf.Lerp(Pitch,.27f,1-Mathf.Exp(-dt*9));
                 }

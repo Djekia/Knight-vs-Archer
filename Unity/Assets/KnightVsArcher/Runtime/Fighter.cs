@@ -40,15 +40,15 @@ namespace KnightVsArcher
         {
             Side=role;Model=model;
             bool knight=role==Side.Knight;
-            Health=MaxHealth=knight?settings.knightHealth:settings.archerHealth;
-            Energy=MaxEnergy=knight?settings.knightStamina:settings.archerStamina;
+            Health=MaxHealth=role switch {Side.Knight=>settings.knightHealth,Side.Mercenary=>settings.mercenaryHealth,_=>settings.archerHealth};
+            Energy=MaxEnergy=role switch {Side.Knight=>settings.knightStamina,Side.Mercenary=>settings.mercenaryStamina,_=>settings.archerStamina};
             Shield=MaxShield=knight?settings.shield:0;
-            Ammo=knight?0:settings.arrows;
-            Bow=!knight;
+            Ammo=role==Side.Archer?settings.arrows:0;
+            Bow=role==Side.Archer;
             Yaw=transform.eulerAngles.y;
             Aim=Facing;
             Body=gameObject.AddComponent<Rigidbody>();
-            Body.mass=knight?104:75;
+            Body.mass=role switch {Side.Knight=>104,Side.Mercenary=>91,_=>75};
             Body.interpolation=RigidbodyInterpolation.Interpolate;
             Body.collisionDetectionMode=CollisionDetectionMode.ContinuousDynamic;
             Body.constraints=RigidbodyConstraints.FreezeRotation;
@@ -118,7 +118,7 @@ namespace KnightVsArcher
                 Bow=!Bow;CancelDraw();Nocking=false;Nock=0;Swap=.34f;Cooldown=Mathf.Max(Cooldown,.29f);match.Audio.Play("equip");
             }
             Guard=canMove&&!Attack.HasValue&&intent.Guard&&Energy>3&&(Side==Side.Knight?Shield>0:!Bow);
-            if(canMove&&!Attack.HasValue&&Grounded&&intent.Dodge&&Spend(intent.Sprint?24:Side==Side.Knight?19:15)){
+            if(canMove&&!Attack.HasValue&&Grounded&&intent.Dodge&&Spend(intent.Sprint?24:Side switch {Side.Knight=>19,Side.Mercenary=>17,_=>15})){
                 Roll=intent.Sprint;
                 DodgeLeft=Roll?.43f:.32f;DodgeAge=0;
                 dodgeVector=intent.Move.sqrMagnitude>.04f?intent.Move.normalized:-Facing;
@@ -127,8 +127,8 @@ namespace KnightVsArcher
             }
             GuardBlend=Mathf.Lerp(GuardBlend,Guard?1:0,1-Mathf.Exp(-dt*20));
             Sprint=canMove&&Grounded&&DodgeLeft==0&&!Attack.HasValue&&!Guard&&intent.Sprint&&!Drawing&&!intent.AimHeld&&intent.Move.sqrMagnitude>.05f&&Energy>10;
-            if(jumpBuffer>0&&ledgeGrace>0&&canMove&&DodgeLeft==0&&!Attack.HasValue&&Spend(Side==Side.Knight?12:8)){
-                v.y=Side==Side.Knight?4.05f:4.72f;
+            if(jumpBuffer>0&&ledgeGrace>0&&canMove&&DodgeLeft==0&&!Attack.HasValue&&Spend(Side switch {Side.Knight=>12,Side.Mercenary=>10,_=>8})){
+                v.y=Side switch {Side.Knight=>4.05f,Side.Mercenary=>4.41f,_=>4.72f};
                 Grounded=false;AirVelocity=v.y;ledgeGrace=0;jumpBuffer=0;Land=0;
                 if(Side==Side.Knight){Guard=false;GuardBlend=Mathf.Min(.6f,GuardBlend);}
             }
@@ -154,7 +154,7 @@ namespace KnightVsArcher
             if(Sprint) Spend(dt*(Side==Side.Knight?14.5f:13));
             if(restDelay==0&&!Guard&&!Drawing)
                 Energy=Mathf.Min(MaxEnergy,Energy+dt*(intent.Move.sqrMagnitude>.05f?11:19)*match.Rules.recovery);
-            float max=Side==Side.Knight?Sprint?5.56f:3.41f:Sprint?6.55f:4.36f;
+            float max=Side switch {Side.Knight=>Sprint?5.56f:3.41f,Side.Mercenary=>Sprint?6.0f:3.84f,_=>Sprint?6.55f:4.36f};
             if(Energy<14)max*=.76f;
             if(Attack.HasValue)max*=Attack==Technique.Running?.80f:.28f;
             if(Guard)max*=.54f;
@@ -183,14 +183,14 @@ namespace KnightVsArcher
 
         private void BeginStrike(Technique requested,DuelGame match)
         {
-            if(requested==Technique.Bash&&(Side!=Side.Knight||Shield<=0))return;
+            if(requested==Technique.Bash&&Side!=Side.Mercenary&&(Side!=Side.Knight||Shield<=0))return;
             Technique technique=requested;
             if(technique==Technique.Horizontal) {
                 if(Riposte>0)technique=Technique.Counter;
                 else if(Sprint)technique=Technique.Running;
             }
             if(technique==Technique.Heavy&&Side==Side.Archer)technique=Technique.Diagonal;
-            if(!Spend(DuelRules.Moves[(int)technique].Cost))return;
+            if(!Spend(DuelRules.Move(Side,technique).Cost))return;
             Attack=technique;AttackTime=0;AttackYaw=Yaw;AttackSpent=false;Guard=false;Riposte=0;
             if(technique==Technique.Running)Nudge(Facing,2.4f);
             match.Audio.Play("swing");
@@ -206,12 +206,16 @@ namespace KnightVsArcher
 
         public void BladePose(float time,out Vector3 hand,out Vector3 tip)
         {
+            if(Side==Side.Mercenary){
+                PollaxePose.Sample(this,time).Edge(Attack,out hand,out tip);
+                return;
+            }
             float yaw=Attack.HasValue?AttackYaw:Yaw;
             Vector3 face=DuelRules.Axis(yaw), right=Vector3.Cross(Vector3.up,face);
             hand=Position+right*.36f+face*.26f+Vector3.up*(Guard?.95f:1.11f);
             tip=hand+face*.64f+right*.26f+Vector3.up*(Guard?.50f:-.34f);
             if(!(Attack is Technique technique))return;
-            Strike a=DuelRules.Moves[(int)technique];
+            Strike a=DuelRules.Move(Side,technique);
             float phase=Mathf.Clamp01((time-a.Wind)/a.Active);
             float blend=Mathf.Min(Mathf.SmoothStep(0,1,time/a.Wind),1-Mathf.SmoothStep(0,1,(time-a.Wind-a.Active)/a.Recovery));
             float range=(a.Poke?Mathf.Lerp(.83f,a.Reach,Mathf.Sin(phase*Mathf.PI*.85f)):a.Reach)*(Side==Side.Archer?.79f:1);

@@ -10,7 +10,7 @@ namespace KnightVsArcher
     {
         private readonly Transform root;
         private readonly Camera camera;
-        private readonly Fighter knight, archer;
+        private readonly Fighter knight, archer, mercenary;
         private readonly Light hearth;
         private readonly Material[] masonry;
         private readonly Material stone, timber, brass, oxblood, iron, flame;
@@ -37,8 +37,9 @@ namespace KnightVsArcher
             plinth=Lathe("Carved ring",new (float,float)[]{(.92f,-.06f),(1.0f,-.04f),(.995f,-.022f),(.95f,0),(.92f,.017f),(0,.019f)},1,40);
             BuildRoom();
 
-            knight=DisplayFighter("Gothic knight",Side.Knight,new Vector3(.97f,.022f,0),176,settings);
-            archer=DisplayFighter("Woodland archer",Side.Archer,new Vector3(1.94f,.021f,.91f),210,settings);
+            knight=DisplayFighter("Gothic knight",Side.Knight,new Vector3(.73f,.022f,.37f),167,settings);
+            mercenary=DisplayFighter("Mercenary",Side.Mercenary,new Vector3(1.44f,.021f,-.08f),193,settings);
+            archer=DisplayFighter("Woodland archer",Side.Archer,new Vector3(2.18f,.021f,.89f),211,settings);
             hearth=LightAt("Lantern throw",new Vector3(2.70f,1.48f,1.41f),Quaternion.identity,Hex(0xffa55f),1.15f,LightType.Point);
             hearth.range=3.8f;
             LightAt("Upper window",new Vector3(-1,2.6f,-3),Quaternion.Euler(37,-24,0),Hex(0xd8e6ff),.71f,LightType.Directional).shadows=LightShadows.Soft;
@@ -67,6 +68,7 @@ namespace KnightVsArcher
             archer.AimBlend=.13f+Mathf.Sin(time*.81f)*.019f;
             archer.Aim=(archer.Facing+Vector3.down*.45f).normalized;
             knight.Model.Pose(knight,false,time);
+            mercenary.Model.Pose(mercenary,false,time+.32f);
             archer.Model.Pose(archer,false,time+.63f);
         }
 
@@ -75,7 +77,7 @@ namespace KnightVsArcher
             var display=Group(name,root,p);
             display.localRotation=Quaternion.Euler(0,yaw,0);
             var fighter=display.gameObject.AddComponent<Fighter>();
-            fighter.Bind(side,s,new FighterModel(display,side==Side.Knight));
+            fighter.Bind(side,s,new FighterModel(display,side));
             fighter.Body.collisionDetectionMode=CollisionDetectionMode.Discrete;
             fighter.Body.isKinematic=true;fighter.Body.detectCollisions=false;
             fighter.Body.interpolation=RigidbodyInterpolation.None;

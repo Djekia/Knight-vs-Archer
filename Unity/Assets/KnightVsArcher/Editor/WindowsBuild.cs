@@ -29,7 +29,11 @@ namespace KnightVsArcher
             EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(scenePath,true)};
             PlayerSettings.productName="Knight vs Archer";
             PlayerSettings.companyName="Knight vs Archer";
-            PlayerSettings.bundleVersion="1.1.0";
+            var recruit=AssetDatabase.LoadAssetAtPath<GameObject>(root+"/Resources/Characters/Mercenary.fbx");
+            var polearm=AssetDatabase.LoadAssetAtPath<GameObject>(root+"/Resources/Characters/Mercenary_Pollaxe.fbx");
+            if(!recruit||!recruit.GetComponentInChildren<SkinnedMeshRenderer>()||!polearm||!polearm.GetComponentInChildren<MeshFilter>())
+                throw new InvalidOperationException("The mercenary's skinned model and pollaxe FBXs must be imported before building.");
+            PlayerSettings.bundleVersion="1.2.0";
             PlayerSettings.defaultScreenWidth=1280;
             PlayerSettings.defaultScreenHeight=800;
             PlayerSettings.fullScreenMode=FullScreenMode.Windowed;
@@ -44,7 +48,7 @@ namespace KnightVsArcher
         public static void Build()
         {
             Prepare();
-            const string folder="Builds/Windows-1.1";
+            const string folder="Builds/Windows-1.2";
             Directory.CreateDirectory(folder);
             BuildReport report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{
                 scenes=new[]{scenePath},target=BuildTarget.StandaloneWindows64,

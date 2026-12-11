@@ -24,6 +24,7 @@ namespace KnightVsArcher
             bool aware=Random.value>DuelRules.Mistake[scale], low=u.Energy<19;
             bool threatening=e.Attack.HasValue&&!e.AttackSpent&&e.AttackTime>.05f;
             if(u.Side==Side.Knight) Knight(game,u,e,ref intent,line,lateral,distance,angle,aware,low,threatening);
+            else if(u.Side==Side.Mercenary) Mercenary(game,u,e,ref intent,line,lateral,distance,angle,aware,low,threatening);
             else Archer(game,u,e,ref intent,line,lateral,distance,angle,aware,low,threatening,scale);
             intent.Move=Contain(intent.Move,u.Position,game.Arena.Limit);
             if(u.Side==Side.Archer&&distance<2.55f&&intent.Move.sqrMagnitude<.22f)
@@ -35,7 +36,7 @@ namespace KnightVsArcher
         {
             var prediction=aware?g.ProjectileThreat(u):Vector2.zero;
             if(prediction.x>0&&prediction.y>.66f&&u.Energy>9&&u.Shield>0)guardUntil=g.Clock+.14f+prediction.x;
-            if(aware&&danger&&range<2.17f&&u.Shield>0&&u.Energy>10)guardUntil=g.Clock+.29f;
+            if(aware&&danger&&range<(e.Side==Side.Mercenary?2.45f:2.17f)&&u.Shield>0&&u.Energy>10)guardUntil=g.Clock+.29f;
             if(prediction.x>.125f&&(u.Shield<=0||prediction.y<.66f)&&u.Energy>24){
                 i.Dodge=true;i.Move=side;u.TacticalState="Evade arrow";return;
             }
@@ -61,12 +62,39 @@ namespace KnightVsArcher
             i.Sprint=!low&&u.Energy>(e.Bow?23:35)&&range>2.20f&&range<(e.Drawing?10.5f:14f);
             u.TacticalState=low?"Recover stamina":i.Sprint?"Close the gap":"Advance";
         }
+
+        private void Mercenary(DuelGame g,Fighter u,Fighter e,ref Intent i,Vector3 line,Vector3 side,float range,float angle,bool aware,bool low,bool danger)
+        {
+            Vector2 shot=aware?g.ProjectileThreat(u):Vector2.zero;
+            if(shot.x>.105f&&u.Energy>24&&!u.Attack.HasValue){
+                i.Dodge=true;i.Move=side*.93f+line*.30f;u.TacticalState="Slip the shot";return;
+            }
+            if(aware&&danger&&range<2.18f&&u.Energy>24)guardUntil=g.Clock+.26f;
+            if(g.Clock<guardUntil&&u.Energy>18&&u.Riposte<=0){
+                i.Guard=true;i.Move=-line*.33f+side*.36f;u.TacticalState="Cross-shaft guard";return;
+            }
+            if(range>2.14f){
+                i.Move=(line+side*(e.Bow&&range<12?.42f:.25f)).normalized;
+                i.Sprint=!low&&u.Energy>37&&range>2.5f&&(e.Bow||range>4.5f)&&range<14;
+                u.TacticalState=i.Sprint?"Close the gap":"Find reach";return;
+            }
+            i.Move=line*(range>1.86f?.53f:range<1.34f?-.72f:-.09f)+side*.33f;
+            if(!low&&angle<31&&!u.Attack.HasValue){
+                if(u.Riposte>0&&range<2.00f)i.Strike=Technique.Counter;
+                else if(range<1.17f)i.Strike=Technique.Bash;
+                else if(range>1.58f)i.Strike=Technique.Thrust;
+                else if(e.Guard&&u.Energy>47)i.Strike=Technique.Heavy;
+                else i.Strike=Random.value<.58f?Technique.Horizontal:Technique.Diagonal;
+            }
+            u.TacticalState=i.Strike.HasValue?DuelRules.Move(u.Side,i.Strike.Value).Name:"Keep reach";
+        }
         private void Archer(DuelGame g,Fighter u,Fighter e,ref Intent i,Vector3 line,Vector3 side,float range,float angle,bool aware,bool low,bool danger,int level)
         {
-            if(u.Bow&&(range<2.24f||u.Ammo<=0))i.Swap=true;
+            float clinch=e.Side==Side.Mercenary?2.47f:2.24f;
+            if(u.Bow&&(range<clinch||u.Ammo<=0))i.Swap=true;
             if(!u.Bow&&u.Ammo>0&&range>5.1f)i.Swap=true;
-            if(!u.Bow||i.Swap&&range<2.24f) {
-                if(aware&&danger&&range<2.14f&&u.Energy>16){
+            if(!u.Bow||i.Swap&&range<clinch) {
+                if(aware&&danger&&range<(e.Side==Side.Mercenary?2.35f:2.14f)&&u.Energy>16){
                     i.Move=-line*.82f+side*.53f;i.Dodge=range>1.24f;i.Guard=!i.Dodge;
                     u.TacticalState="Defend";return;
                 }

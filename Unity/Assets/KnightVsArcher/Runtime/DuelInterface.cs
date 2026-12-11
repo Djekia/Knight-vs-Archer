@@ -126,7 +126,7 @@ namespace KnightVsArcher
             GUI.depth=0;
             var state=game.State;
             if(state==DuelGame.ScreenState.Menu||state==DuelGame.ScreenState.Settings&&game.SettingsFromMenu)Menu(state==DuelGame.ScreenState.Menu);
-            else if(game.Knight!=null){
+            else if(game.Left!=null){
                 if(game.ScaledFrame)GUI.DrawTexture(new Rect(0,0,width,height),game.ScaledFrame,ScaleMode.StretchToFill,false);
                 Hud();
             }
@@ -161,8 +161,9 @@ namespace KnightVsArcher
             float list=sheet.y+246;
             if(MenuEntry(new Rect(inset,list,lineWidth,65),"Play as Knight","Longsword and heater shield",true))game.StartDuel(Side.Knight);
             if(MenuEntry(new Rect(inset,list+65,lineWidth,65),"Play as Archer","Longbow and short sword",true))game.StartDuel(Side.Archer);
-            if(MenuEntry(new Rect(inset,list+130,lineWidth,56),"Watch AI Battle",null,false))game.StartDuel(Side.Spectator);
-            if(MenuEntry(new Rect(inset,list+186,lineWidth,56),"Training",null,false))game.StartDuel(S.role==Side.Archer?Side.Archer:Side.Knight,true);
+            if(MenuEntry(new Rect(inset,list+130,lineWidth,65),"Play as Mercenary","Two-handed pollaxe",true))game.StartDuel(Side.Mercenary);
+            if(MenuEntry(new Rect(inset,list+195,lineWidth,52),"Watch AI Battle",null,false))game.StartDuel(Side.Spectator);
+            if(MenuEntry(new Rect(inset,list+247,lineWidth,52),"Training",null,false))game.StartDuel(S.role==Side.Spectator?Side.Knight:S.role,true);
             float y=sheet.yMax-126;
             PrinterRule(inset,y,lineWidth);
             var setup=new Rect(inset,y+9,lineWidth,31);
@@ -224,17 +225,18 @@ namespace KnightVsArcher
                 var last=GUI.color;GUI.color=new Color(1,1,1,game.Flash);GUI.DrawTexture(new Rect(0,0,width,height),vignette);GUI.color=last;
             }
             const float boxWidth=329;
-            UnitHud(new Rect(43,21,boxWidth,83),game.Knight,Hex(0xa94e40));
-            UnitHud(new Rect(width-boxWidth-85,21,boxWidth,83),game.Archer,Hex(0x859359));
+            UnitHud(new Rect(43,21,boxWidth,83),game.Left,FighterColor(game.Left.Side));
+            UnitHud(new Rect(width-boxWidth-85,21,boxWidth,83),game.Right,FighterColor(game.Right.Side));
             var clockArea=new Rect(width*.5f-101,21,202,80);
             Fill(clockArea,new Color(.07f,.081f,.078f,.91f));Edge(clockArea,rule);
-            string round=replay?"REPLAY":game.Training?"TRAINING":game.Rules.rounds>1?$"ROUND {game.RoundNumber}  /  {game.KnightScore}–{game.ArcherScore}":"DUEL";
+            string round=replay?"REPLAY":game.Training?"TRAINING":game.Rules.rounds>1?$"ROUND {game.RoundNumber}  /  {game.LeftScore}–{game.RightScore}":"DUEL";
             CenterAt(new Rect(clockArea.x,clockArea.y+7,clockArea.width,14),round,tags);
             CenterAt(new Rect(clockArea.x,clockArea.y+23,clockArea.width,31),DuelRules.Clock(replay?game.ReplaySeconds:game.Training?game.Clock:game.Rules.seconds-game.Clock),hudName);
             CenterAt(new Rect(clockArea.x,clockArea.y+54,clockArea.width,18),$"{game.Range:0.0} m",small);
             if(game.State==DuelGame.ScreenState.Match&&game.Role==Side.Spectator&&game.View.Mode!=ViewMode.Free&&Press(new Rect(width-69,21,43,42),"Ⅱ"))game.Pause();
-            bool bow=game.Role==Side.Archer&&game.Archer.Bow&&!game.Ended;
-            if(bow&&game.State==DuelGame.ScreenState.Match)Crosshair(game.Archer.Draw);
+            var player=game.Controlled;
+            bool bow=player?.Bow==true&&!game.Ended;
+            if(bow&&game.State==DuelGame.ScreenState.Match)Crosshair(player.Draw);
             foreach(var marker in game.DamageNumbers){
                 Vector3 p=game.View.Camera.WorldToScreenPoint(marker.position);
                 if(p.z<=0)continue;
@@ -249,13 +251,16 @@ namespace KnightVsArcher
             var bar=new Rect(27,height-65,200,46);
             Fill(bar,new Color(.07f,.082f,.079f,.94f));Edge(bar,rule);
             Text(new Rect(bar.x+12,bar.y+5,175,12),game.Role==Side.Spectator||replay?"CAMERA":"EQUIPPED",tags);
-            string weapon=replay?"Final exchange":game.Role==Side.Spectator?ViewLabel(game.View.Mode):game.Role==Side.Knight?"Longsword & shield":
-                game.Archer.Bow?game.Archer.Nocking?"Nocking":game.Archer.Drawing?$"Draw {Mathf.RoundToInt(game.Archer.Draw*100)}%":"Longbow":"Short sword";
+            string weapon=replay?"Final exchange":player==null?ViewLabel(game.View.Mode):player.Side switch {
+                Side.Knight=>"Longsword & shield",Side.Mercenary=>"Pollaxe",
+                _=>player.Bow?player.Nocking?"Nocking":player.Drawing?$"Draw {Mathf.RoundToInt(player.Draw*100)}%":"Longbow":"Short sword",
+            };
             Text(new Rect(bar.x+12,bar.y+18,180,22),weapon,body);
             string instructions=replay?$"{Key(Button.Pause)}  End replay":game.Role==Side.Spectator?
                 $"{Key(Button.Camera)}  Camera     {Key(Button.Slow)}  Slow motion     {Key(Button.Arrow)}  Arrow view     {Key(Button.Pause)}  Pause":
                 bow?$"{Key(Button.Attack)}  Draw / release    {Key(Button.Guard)}  Aim    {Key(Button.CancelDraw)}  Cancel    {Key(Button.Switch)}  Sword    {Key(Button.Jump)}  Jump    {Key(Button.Dodge)}  Dodge":
                 game.Role==Side.Knight?$"{Key(Button.Attack)}  Slash    {Key(Button.Guard)}  Shield    {Key(Button.Bash)}  Bash    {Key(Button.Jump)}  Jump    {Key(Button.Dodge)}  Dodge    {Key(Button.Target)}  {(game.View.Lock?"Unlock":"Lock target")}":
+                game.Role==Side.Mercenary?$"{Key(Button.Attack)}  Sweep    {Key(Button.Vertical)}  Chop    {Key(Button.Thrust)}  Thrust    {Key(Button.Guard)}  Parry    {Key(Button.Bash)}  Butt strike    {Key(Button.Jump)}  Jump":
                 $"{Key(Button.Attack)}  Slash    {Key(Button.Guard)}  Parry    {Key(Button.Switch)}  Bow    {Key(Button.Jump)}  Jump    {Key(Button.Dodge)}  Dodge";
             CenterAt(new Rect(227,height-58,width-454,41),instructions,small);
             string effect=game.Slow?$"Slow motion · {S.slow:0.00}×":ViewLabel(game.View.Mode);
@@ -269,6 +274,9 @@ namespace KnightVsArcher
         private static string ViewLabel(ViewMode mode)=>mode switch{
             ViewMode.ThirdPerson=>"Third-person",ViewMode.FirstPerson=>"First-person",ViewMode.Free=>"Free camera",ViewMode.Arrow=>"Arrow camera",_=>"Cinematic",
         };
+        private static Color FighterColor(Side side)=>side switch {
+            Side.Knight=>Hex(0xa94e40),Side.Mercenary=>Hex(0xbb975a),_=>Hex(0x859359),
+        };
         private void UnitHud(Rect r,Fighter f,Color hp)
         {
             Fill(r,new Color(.058f,.070f,.069f,.94f));Edge(r,rule);
@@ -276,9 +284,12 @@ namespace KnightVsArcher
             RightAt(new Rect(r.x+205,r.y+6,109,23),$"{Mathf.CeilToInt(f.Health)} / {f.MaxHealth:0}",small);
             Meter(new Rect(r.x+13,r.y+36,r.width-26,10),f.Health/f.MaxHealth,hp);
             Meter(new Rect(r.x+13,r.y+51,r.width-26,5),f.Energy/f.MaxEnergy,Hex(0xc5a568));
-            string resource=f.Side==Side.Knight?f.Shield>0?$"Shield  {Mathf.CeilToInt(f.Shield)}":"Shield broken":$"{f.Ammo} arrows";
+            string resource=f.Side switch {
+                Side.Knight=>f.Shield>0?$"Shield  {Mathf.CeilToInt(f.Shield)}":"Shield broken",
+                Side.Mercenary=>f.Riposte>0?"Riposte ready":"Pollaxe",_=>$"{f.Ammo} arrows",
+            };
             Text(new Rect(r.x+13,r.y+61,140,15),resource,small);
-            string state=f.Dead?"Fallen":f.Attack is Technique strike?DuelRules.Moves[(int)strike].Name:f.Drawing?"Drawing":f.Guard?"Guarding":game.Role==f.Side?$"{Mathf.CeilToInt(f.Energy)} stamina":f.TacticalState;
+            string state=f.Dead?"Fallen":f.Attack is Technique strike?DuelRules.Move(f.Side,strike).Name:f.Drawing?"Drawing":f.Guard?"Guarding":game.Role==f.Side?$"{Mathf.CeilToInt(f.Energy)} stamina":f.TacticalState;
             RightAt(new Rect(r.x+138,r.y+60,r.width-151,16),state,small);
         }
         private static void Meter(Rect r,float amount,Color bar)
@@ -314,24 +325,24 @@ namespace KnightVsArcher
             if(Press(new Rect(x,y+148,w,40),"Main menu"))game.MainMenu();
             if(game.Training){
                 if(Press(new Rect(x,y+196,w,40),game.Stationary?"Enable sparring AI":"Use practice target"))game.ToggleSpar();
-                if(Press(new Rect(x,y+244,w,40),game.Role==Side.Knight?"Train as Archer":"Train as Knight"))game.SwitchTraining();
+                if(Press(new Rect(x,y+244,w,40),"Train as "+DuelRules.NextTrainingFighter(game.Role)))game.SwitchTraining();
             }
         }
         private void Results()
         {
             Rect p=Modal(573,548);
             CenterAt(new Rect(p.x,p.y+26,p.width,52),game.Winner.HasValue?game.Winner+" wins":"Draw",display);
-            string series=game.Rules.rounds>1?$"   /   Series {game.KnightScore}–{game.ArcherScore}":"";
+            string series=game.Rules.rounds>1?$"   /   Series {game.LeftScore}–{game.RightScore}":"";
             CenterAt(new Rect(p.x,p.y+83,p.width,27),DuelRules.Clock(game.Clock)+" battle duration"+series,muted);
-            var a=game.Knight.Stats;var b=game.Archer.Stats;
-            Detail(p,122,"ROUND STATISTICS","Knight","Archer");
+            var a=game.Left.Stats;var b=game.Right.Stats;
+            Detail(p,122,"ROUND STATISTICS",game.Left.Side.ToString(),game.Right.Side.ToString());
             Detail(p,158,"Damage dealt",a.Damage.ToString(),b.Damage.ToString());
             Detail(p,191,"Arrows fired",a.Fired.ToString(),b.Fired.ToString());
             Detail(p,224,"Arrows blocked",a.Blocked.ToString(),b.Blocked.ToString());
             Detail(p,257,"Successful dodges",a.Dodged.ToString(),b.Dodged.ToString());
             Detail(p,290,"Melee hits",a.Hits.ToString(),b.Hits.ToString());
             Detail(p,323,"Arrow accuracy",a.Accuracy,b.Accuracy);
-            CenterAt(new Rect(p.x+4,p.y+369,p.width-8,25),$"{game.HistoryCount} recorded battles  ·  {game.HistoryKnight} Knight wins  ·  {game.HistoryArcher} Archer wins",small);
+            CenterAt(new Rect(p.x+4,p.y+369,p.width-8,25),$"{game.HistoryCount} battles  ·  {game.HistoryKnight} Knight wins  ·  {game.HistoryArcher} Archer wins  ·  {game.HistoryMercenary} Mercenary wins",small);
             if(Press(new Rect(p.x+35,p.y+409,p.width-70,42),game.NextRound?"Next round":"Play again",true)){
                 if(game.NextRound)game.Advance();else game.NewSeries();
             }
@@ -404,7 +415,8 @@ namespace KnightVsArcher
                     Choice("Arena",S.venue,(Venue[])Enum.GetValues(typeof(Venue)),x=>S.venue=x,x=>DuelRules.Venues[(int)x]);
                     Choice("Starting distance",S.distance,new[]{5,15,20},x=>S.distance=x,x=>x+" meters");
                     Choice("AI difficulty",S.difficulty,(Difficulty[])Enum.GetValues(typeof(Difficulty)),x=>S.difficulty=x);
-                    Choice("Player character",S.role,(Side[])Enum.GetValues(typeof(Side)),x=>S.role=x);
+                    Choice("Player character",S.role,new[]{Side.Knight,Side.Archer,Side.Mercenary,Side.Spectator},x=>S.role=x);
+                    Choice("Opponent",S.opponent,(OpponentChoice[])Enum.GetValues(typeof(OpponentChoice)),x=>S.opponent=x);
                     Choice("Match format",S.rounds,new[]{1,3,5,7},x=>S.rounds=x,x=>x==1?"Single round":"Best of "+x);
                     Amount("Round duration",S.seconds,30,300,15,x=>S.seconds=(int)x," s");
                     Choice("Weather",S.weather,(Weather[])Enum.GetValues(typeof(Weather)),x=>S.weather=x);
@@ -413,8 +425,10 @@ namespace KnightVsArcher
                     Amount("Shield durability",S.shield,20,180,5,x=>S.shield=(int)x);
                     Amount("Knight health",S.knightHealth,50,300,10,x=>S.knightHealth=(int)x);
                     Amount("Archer health",S.archerHealth,50,280,10,x=>S.archerHealth=(int)x);
+                    Amount("Mercenary health",S.mercenaryHealth,55,295,10,x=>S.mercenaryHealth=(int)x);
                     Amount("Knight stamina",S.knightStamina,40,200,10,x=>S.knightStamina=(int)x);
                     Amount("Archer stamina",S.archerStamina,40,200,10,x=>S.archerStamina=(int)x);
+                    Amount("Mercenary stamina",S.mercenaryStamina,45,205,10,x=>S.mercenaryStamina=(int)x);
                     Amount("Recovery rate",S.recovery,.25f,2.5f,.25f,x=>S.recovery=x,"×");
                     Amount("Damage multiplier",S.damage,.25f,2.5f,.25f,x=>S.damage=x,"×");
                     Amount("Slow-motion speed",S.slow,.15f,.75f,.05f,x=>S.slow=x,"×");
@@ -454,7 +468,7 @@ namespace KnightVsArcher
                     foreach(Button id in Enum.GetValues(typeof(Button)))
                         Add(id switch {Button.Attack=>"Attack / draw bow",Button.Guard=>"Shield / aim / parry",Button.Target=>"Knight target lock",
                             Button.Arrow=>"Follow an arrow",Button.Dodge=>"Dodge / roll with sprint",Button.Jump=>"Jump",Button.CancelDraw=>"Cancel bow draw",Button.Reset=>"Restart round",
-                            Button.Switch=>"Switch Archer weapon",Button.Rise=>"Climb spectator camera",Button.Descend=>"Lower spectator camera",_=>id.ToString()},
+                            Button.Bash=>"Shield bash / butt strike",Button.Switch=>"Switch Archer weapon",Button.Rise=>"Climb spectator camera",Button.Descend=>"Lower spectator camera",_=>id.ToString()},
                             capture==id?"Press a key":Key(id),()=>capture=id);
                     break;
             }
