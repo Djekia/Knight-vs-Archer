@@ -1,0 +1,105 @@
+
+using UnityEngine;
+
+namespace KnightVsArcher
+{
+    public sealed class DuelBrain
+    {
+        private float reconsider, flankUntil, guardUntil, drawsSince, strength;
+        private float flank=1;
+        private Vector3 noise;
+        private Intent last;
+        public Intent Choose(DuelGame game,Fighter u,Fighter e,bool stationary)
+        {
+            var scale=(int)game.Rules.difficulty;
+            if(game.Clock<reconsider){
+                var cached=last;cached.Strike=null;cached.Dodge=false;cached.Swap=false;cached.Release=false;return cached;
+            }
+            reconsider=game.Clock+DuelRules.Reaction[scale]*Random.Range(.74f,1.29f);
+            if(game.Clock>flankUntil){flankUntil=game.Clock+Random.Range(1.4f,3.7f);flank=Random.value<.52f?-flank:flank;}
+            Vector3 delta=DuelRules.Flat(e.Position-u.Position), line=delta.normalized,lateral=Vector3.Cross(Vector3.up,line)*flank;
+            float distance=delta.magnitude, yaw=DuelRules.Yaw(line), angle=Mathf.Abs(Mathf.DeltaAngle(yaw,u.Yaw));
+            var intent=new Intent{Yaw=yaw};
+            if(stationary){u.TacticalState="Practice target";return last=intent;}
+            bool aware=Random.value>DuelRules.Mistake[scale], low=u.Energy<19;
+            bool threatening=e.Attack.HasValue&&!e.AttackSpent&&e.AttackTime>.05f;
+            if(u.Side==Side.Knight) Knight(game,u,e,ref intent,line,lateral,distance,angle,aware,low,threatening);
+            else Archer(game,u,e,ref intent,line,lateral,distance,angle,aware,low,threatening,scale);
+            intent.Move=Contain(intent.Move,u.Position,game.Arena.Limit);
+            if(u.Side==Side.Archer&&distance<2.55f&&intent.Move.sqrMagnitude<.22f)
+                intent.Move=Contain(-lateral-DuelRules.Flat(u.Position).normalized*.71f,u.Position,game.Arena.Limit);
+            return last=intent;
+        }
+
+        private void Knight(DuelGame g,Fighter u,Fighter e,ref Intent i,Vector3 line,Vector3 side,float range,float angle,bool aware,bool low,bool danger)
+        {
+            var prediction=aware?g.ProjectileThreat(u):Vector2.zero;
+            if(prediction.x>0&&prediction.y>.66f&&u.Energy>9&&u.Shield>0)guardUntil=g.Clock+.14f+prediction.x;
+            if(aware&&danger&&range<2.17f&&u.Shield>0&&u.Energy>10)guardUntil=g.Clock+.29f;
+            if(prediction.x>.125f&&(u.Shield<=0||prediction.y<.66f)&&u.Energy>24){
+                i.Dodge=true;i.Move=side;u.TacticalState="Evade arrow";return;
+            }
+            if(g.Clock<guardUntil&&u.Shield>0&&u.Energy>7&&!(u.Riposte>0&&range<1.93f&&!danger)){
+                i.Guard=true;i.Move=line*.64f+side*.22f;u.TacticalState="Shield up";return;
+            }
+            if(range<2.26f&&!low) {
+                i.Move=line*(range>1.17f?1:.13f)+side*.15f;
+                if(angle<30&&!u.Attack.HasValue&&range<1.79f){
+                    if(u.Riposte>0)i.Strike=Technique.Counter;
+                    else if(range<1.24f&&e.Guard&&u.Shield>0&&u.Energy>25)i.Strike=Technique.Bash;
+                    else if(e.Guard||e.Stagger>0&&u.Energy>35)i.Strike=Technique.Heavy;
+                    else if(range>1.55f)i.Strike=Technique.Thrust;
+                    else i.Strike=new[]{Technique.Horizontal,Technique.Horizontal,Technique.Vertical,Technique.Diagonal,Technique.Quick}[Random.Range(0,5)];
+                } else if(angle<28&&range<2.14f&&e.Bow&&!u.Attack.HasValue&&u.Energy>24){
+                    i.Strike=Technique.Running;i.Sprint=true;
+                }
+                u.TacticalState=i.Strike.HasValue?"Strike":"Pressure";
+                return;
+            }
+            i.Move=(line*range+e.Velocity*Mathf.Min(1.08f,range*.15f)).normalized*(low&&range<2.6f?-.52f:1);
+            if(range>6&&e.Drawing)i.Move+=side*.16f;
+            i.Sprint=!low&&u.Energy>(e.Bow?23:35)&&range>2.20f&&range<(e.Drawing?10.5f:14f);
+            u.TacticalState=low?"Recover stamina":i.Sprint?"Close the gap":"Advance";
+        }
+        private void Archer(DuelGame g,Fighter u,Fighter e,ref Intent i,Vector3 line,Vector3 side,float range,float angle,bool aware,bool low,bool danger,int level)
+        {
+            if(u.Bow&&(range<2.24f||u.Ammo<=0))i.Swap=true;
+            if(!u.Bow&&u.Ammo>0&&range>5.1f)i.Swap=true;
+            if(!u.Bow||i.Swap&&range<2.24f) {
+                if(aware&&danger&&range<2.14f&&u.Energy>16){
+                    i.Move=-line*.82f+side*.53f;i.Dodge=range>1.24f;i.Guard=!i.Dodge;
+                    u.TacticalState="Defend";return;
+                }
+                bool retreat=u.Ammo>0&&(range>1.38f||low)&&u.Riposte<=0;
+                i.Move=line*(retreat?-1:range>1.21f?.83f:.16f)+side*(retreat?.48f:.13f);
+                i.Sprint=retreat&&!low&&range>1.8f;
+                if(range<1.57f&&!low&&!u.Attack.HasValue&&angle<37) i.Strike=u.Riposte>0?Technique.Counter:range>1.38f?Technique.Thrust:Technique.Quick;
+                u.TacticalState=i.Strike.HasValue?"Draw steel":retreat?"Break contact":"Engage";return;
+            }
+            i.Move=line*(range<7.8f?-1:range>17?.65f:-.1f)+side*(range<8?.56f:.71f);
+            if(Contain(i.Move,u.Position,g.Arena.Limit).sqrMagnitude<.27f)i.Move=-side-DuelRules.Flat(u.Position).normalized*.77f;
+            bool legs=e.GuardBlend>.58f&&aware&&range<16&&e.Energy>8;
+            if(!u.Drawing){
+                float error=DuelRules.Error[level];
+                noise=new Vector3(Random.Range(-error,error),Random.Range(-error,error)*.70f,Random.Range(-error,error));
+                drawsSince=g.Clock;
+                strength=range<5?.51f:range<10?.77f:.97f;
+            }
+            i.Draw=range>2.55f&&!i.Swap&&u.Ammo>0&&(range>4.6f||!danger);
+            Vector3 delta=e.Position+Vector3.up*(legs?.55f:1.40f)-u.BowOrigin;
+            float speed=DuelRules.Speed(Mathf.Max(u.Draw,strength)), t=delta.magnitude/speed;
+            Vector3 v=e.Velocity*Mathf.Lerp(.54f,.94f,level/3f);
+            for(int j=0;j<3;j++) t=(delta+v*t+Vector3.up*4.905f*t*t).magnitude/(speed*(1-.031f*t));
+            i.Aim=(delta+v*t+Vector3.up*4.905f*t*t+noise*(t*speed)).normalized;
+            if(u.Drawing&&u.Draw>=strength&&(!e.Guard||legs||g.Clock-drawsSince>1.5f)&&angle<22){i.Draw=false;i.Release=true;}
+            u.TacticalState=i.Release?"Loose arrow":legs?"Aim low":u.Drawing?"Draw bow":"Find an angle";
+        }
+        private static Vector3 Contain(Vector3 move,Vector3 where,float bound)
+        {
+            float rim=bound-2.2f;
+            if(Mathf.Abs(where.x)>rim&&where.x*move.x>0)move.x*=.05f;
+            if(Mathf.Abs(where.z)>rim&&where.z*move.z>0)move.z*=.05f;
+            return Vector3.ClampMagnitude(move,1);
+        }
+    }
+}

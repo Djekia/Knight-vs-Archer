@@ -1,0 +1,576 @@
+
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace KnightVsArcher
+{
+    public sealed class DuelGame : MonoBehaviour
+    {
+        public sealed class Projectile
+        {
+            public Fighter Owner;
+            public Transform Visual;
+            public TrailRenderer Trail;
+            public Vector3 Position,Velocity;
+            public float Age;
+            public bool Stuck, Rebounded, Heard;
+        }
+
+        private struct Hit
+        {
+            public Region Part;
+            public bool World;
+            public Vector3 Point,Normal;
+            public float Distance;
+        }
+
+        public enum ScreenState { Menu, Match, Pause, Settings, Finish, Results, Replay }
+        public DuelSettings Settings {get;private set;}
+        public DuelSettings Rules {get;private set;}
+        public DuelArena Arena {get;private set;}
+        public DuelAudio Audio {get;private set;}
+        public DuelCamera View {get;private set;}
+        public Fighter Knight {get;private set;}
+        public Fighter Archer {get;private set;}
+        public Side Role {get;private set;}
+        public Side? Winner {get;private set;}
+        public ScreenState State {get;private set;}
+        public bool Training {get;private set;}
+        public bool Stationary {get;private set;}
+        public bool Slow {get;private set;}
+        public bool Ended {get;private set;}
+        public bool Replaying=>State==ScreenState.Replay;
+        public bool SettingsFromMenu=>previousState==ScreenState.Menu;
+        public bool ReplayAvailable=>tape.Count>4;
+        public int RoundNumber {get;private set;}
+        public int KnightScore {get;private set;}
+        public int ArcherScore {get;private set;}
+        public int HistoryCount=>PlayerPrefs.GetInt("KVA-finished",0);
+        public int HistoryKnight=>PlayerPrefs.GetInt("KVA-winsKnight",0);
+        public int HistoryArcher=>PlayerPrefs.GetInt("KVA-winsArcher",0);
+        public RenderTexture ScaledFrame=>post.Output;
+        public bool NextRound=>!Training&&RoundNumber<Rules.rounds&&Mathf.Max(KnightScore,ArcherScore)<Rules.rounds/2+1;
+        public float Clock {get;private set;}
+        public float Range => Knight!=null&&Archer!=null?DuelRules.Flat(Knight.Position-Archer.Position).magnitude:0;
+        public float FPS {get;private set;}=60;
+        public float ReplaySeconds=>playhead-tapeOrigin;
+        public Vector3 LastImpact {get;private set;}
+        public float LastImpactUntil {get;private set;}
+        public float Flash {get;private set;}
+        public string Announcement {get;private set;}="";
+        public string Toast {get;private set;}="";
+        public float AnnounceUntil {get;private set;}
+        public float ToastUntil {get;private set;}
+        private Transform matchRoot;
+        private DuelBrain knightBrain,archerBrain;
+        private DuelInterface hud;
+        private DuelPost post;
+        private bool automated;
+        private ScreenState previousState;
+        private float finishWall,lastCapture,visualClock,playhead,tapeOrigin;
+        private int replayFrame;
+        private bool queuedDodge,queuedSwap,queuedRelease;
+        private Technique? queuedAttack;
+        private readonly List<Projectile> projectiles=new();
+        private readonly List<DuelSnapshot> tape=new();
+        private readonly RaycastHit[] query=new RaycastHit[48];
+        private readonly Collider[] overlap=new Collider[24];
+        private float knightStep,archerStep;
+        private ParticleSystem effects;
+        private Material trailMat;
+        private const float Step=.01f;
+        private readonly List<(Vector3 position,int amount,float expires)> numbers=new();
+        public IReadOnlyList<(Vector3 position,int amount,float expires)> DamageNumbers=>numbers;
+
+        private void Awake()
+        {
+            Application.targetFrameRate=120;
+            QualitySettings.vSyncCount=1;
+            Time.fixedDeltaTime=Step;
+            Settings=DuelSettings.Read();
+            Audio=new DuelAudio(transform);Audio.Apply(Settings);
+            var cam=GameObject.FindWithTag("MainCamera")?.GetComponent<Camera>();
+            if(!cam){
+                cam=DuelMeshes.Group("Main Camera",transform).gameObject.AddComponent<Camera>();
+                cam.tag="MainCamera";cam.gameObject.AddComponent<AudioListener>();
+            }
+            cam.nearClipPlane=.065f;cam.farClipPlane=150;cam.clearFlags=CameraClearFlags.Skybox;
+            cam.backgroundColor=DuelMeshes.Hex(0x101717);cam.allowHDR=true;
+            post=cam.gameObject.AddComponent<DuelPost>();post.enabled=false;
+            View=new DuelCamera(this,cam);
+            hud=new DuelInterface(this);
+            State=ScreenState.Menu;
+            Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
+            automated=Array.Exists(Environment.GetCommandLineArgs(),value=>value=="-kva-smoke");
+            if(automated)gameObject.AddComponent<DuelSmoke>();
+            else if(Array.Exists(Environment.GetCommandLineArgs(),value=>value=="-kva-gallery"))gameObject.AddComponent<DuelGallery>();
+        }
+
+        public void StartDuel(Side side,bool training=false,bool series=false,bool preserveRules=false)
+        {
+            if(!series){ KnightScore=0;ArcherScore=0;RoundNumber=1; Stationary=training; }
+            Role=side; Training=training; Ended=false; Slow=false; Winner=null;
+            if(!preserveRules||Rules==null)Rules=Settings.Snapshot();
+            Clock=finishWall=lastCapture=visualClock=Flash=0;LastImpactUntil=0;knightStep=archerStep=0;
+            tape.Clear();numbers.Clear();projectiles.Clear();ClearQueue();
+            if(matchRoot){
+                Knight.Model.Dispose();Archer.Model.Dispose();
+                matchRoot.gameObject.SetActive(false);Destroy(matchRoot.gameObject);
+            }
+            bool rebuild=Arena==null||Arena.Venue!=Rules.venue||!preserveRules;
+            if(rebuild){Arena?.Dispose();Arena=new DuelArena(transform,Rules,8742+(int)Rules.venue*137);}
+            matchRoot=DuelMeshes.Group("Current round",transform);
+            Knight=Spawn(Side.Knight,new Vector3(0,.016f,-Rules.distance/2f),0);
+            Archer=Spawn(Side.Archer,new Vector3(0,.016f,Rules.distance/2f),180);
+            knightBrain=new DuelBrain();archerBrain=new DuelBrain();
+            CreateEffects();
+            ApplyGraphics();
+            Audio.Apply(Settings);
+            View.Reset(Role);
+            State=ScreenState.Match;
+            Time.timeScale=1;Time.fixedDeltaTime=Step;
+            ShowCall(training?"Training":side==Side.Spectator?"Watch the duel":"Fight",1.25f);
+            if(training) ShowToast(side==Side.Archer?"Hold attack to draw, then release to shoot.":"Approach, strike, and manage stamina. Enable sparring from the pause menu.",6);
+            else ToastUntil=0;
+            Physics.SyncTransforms();
+            View.Step(.016f,Vector3.zero);
+            LockCursor();
+        }
+
+        private Fighter Spawn(Side side,Vector3 pos,float yaw)
+        {
+            var root=DuelMeshes.Group(side.ToString(),matchRoot,pos);
+            root.localEulerAngles=new Vector3(0,yaw,0);
+            var fighter=root.gameObject.AddComponent<Fighter>();
+            fighter.Bind(side,Rules,new FighterModel(root,side==Side.Knight));
+            return fighter;
+        }
+        public void MainMenu()
+        {
+            State=ScreenState.Menu;
+            Time.timeScale=0;
+            View.Camera.clearFlags=CameraClearFlags.SolidColor;
+            View.Camera.cullingMask=0;
+            post.enabled=false;
+            FreeCursor();ClearQueue();
+            if(matchRoot)matchRoot.gameObject.SetActive(false);
+        }
+        public void MenuSettings()
+        {
+            previousState=State;
+            State=ScreenState.Settings;
+            hud.ResetSettingsScroll();
+            FreeCursor();
+        }
+        public void CloseSettings()
+        {
+            Settings.Save();Audio.Apply(Settings);
+            State=previousState;
+        }
+        public void Pause()
+        {
+            if(State!=ScreenState.Match)return;
+            State=ScreenState.Pause;Time.timeScale=0;FreeCursor();ClearQueue();
+        }
+        public void Resume()
+        {
+            if(State!=ScreenState.Pause)return;
+            State=ScreenState.Match;ApplyTime();LockCursor();
+        }
+        public void Restart()=>StartDuel(Role,Training,true);
+        public void SwitchTraining()=>StartDuel(Role==Side.Knight?Side.Archer:Side.Knight,true,true);
+        public void ToggleSpar(){
+            Stationary=!Stationary;Resume();
+            ShowToast(Stationary?"Practice target":"Sparring AI active",2);
+        }
+        public void Advance(){RoundNumber++;StartDuel(Role,false,true,true);}
+        public void NewSeries()=>StartDuel(Role,Training);
+        public void SettingsChanged()=>Audio.Apply(Settings);
+        private void LockCursor()
+        {
+            bool active=Role!=Side.Spectator||View.Mode==ViewMode.Free;
+            Cursor.lockState=active?CursorLockMode.Locked:CursorLockMode.None;
+            Cursor.visible=!active;
+        }
+        private static void FreeCursor(){Cursor.lockState=CursorLockMode.None;Cursor.visible=true;}
+        private void ApplyTime(){Time.timeScale=Slow?Settings.slow:1;Time.fixedDeltaTime=Step;}
+        private void ApplyGraphics()
+        {
+            QualitySettings.shadows=Rules.shadows?ShadowQuality.All:ShadowQuality.Disable;
+            QualitySettings.shadowDistance=Rules.shadowQuality switch{0=>18,1=>28,2=>47,_=>72};
+            QualitySettings.shadowResolution=Rules.shadowQuality switch{0=>ShadowResolution.Low,1=>ShadowResolution.Medium,2=>ShadowResolution.High,_=>ShadowResolution.VeryHigh};
+            QualitySettings.antiAliasing=Rules.antialias?(Rules.graphics>=3?8:4):0;
+            QualitySettings.anisotropicFiltering=Rules.graphics>0?AnisotropicFiltering.ForceEnable:AnisotropicFiltering.Disable;
+            View.Camera.cullingMask=-1;View.Camera.clearFlags=CameraClearFlags.Skybox;
+            post.Setup(Rules.contact,Rules.blur,Rules.graphics,Rules.resolution);
+        }
+        public void ShowToast(string text,float duration=2){Toast=text;ToastUntil=Time.unscaledTime+duration;}
+        private void ShowCall(string text,float duration){Announcement=text;AnnounceUntil=Time.unscaledTime+duration;}
+        private void ClearQueue(){queuedDodge=queuedSwap=queuedRelease=false;queuedAttack=null;}
+        private bool Down(Button key)=>Input.GetKeyDown(Settings.Key(key));
+        private bool Held(Button key)=>Input.GetKey(Settings.Key(key));
+
+        private void Update()
+        {
+            float real=Time.unscaledDeltaTime;
+            if(real>0)FPS=Mathf.Lerp(FPS,1/real,.09f);
+            Flash=Mathf.Max(0,Flash-real*3.3f);
+            if(hud.BindingActive)return;
+            if(State==ScreenState.Settings){if(Down(Button.Pause))CloseSettings();return;}
+            if(State==ScreenState.Pause){if(Down(Button.Pause))Resume();return;}
+            if(State==ScreenState.Results){if(Down(Button.Pause))MainMenu();return;}
+            if(State==ScreenState.Replay){
+                if(Down(Button.Pause)){StopReplay();return;}
+                UpdateReplay(real);return;
+            }
+            if(State==ScreenState.Finish){
+                finishWall+=real;
+                if(finishWall>.85f)Time.timeScale=.86f;
+                if(finishWall>=1.83f){State=ScreenState.Results;Time.timeScale=0;}
+                return;
+            }
+            if(State!=ScreenState.Match)return;
+            if(Down(Button.Pause)){Pause();return;}
+            if(Down(Button.Reset)){Restart();return;}
+            if(Down(Button.Camera)){View.Flip();LockCursor();}
+            if(Down(Button.Arrow)){View.Arrow();LockCursor();}
+            if(Down(Button.Slow)){Slow=!Slow;ApplyTime();ShowToast(Slow?"Slow motion":"Normal speed");}
+            if(Down(Button.Target)&&Role==Side.Knight){View.Lock=!View.Lock;ShowToast(View.Lock?"Target locked":"Target unlocked");}
+            if(Cursor.lockState==CursorLockMode.Locked)View.Mouse(Input.GetAxisRaw("Mouse X"),Input.GetAxisRaw("Mouse Y"));
+            if(Role==Side.Spectator)return;
+            View.Aiming=Role==Side.Archer&&Archer.Bow&&Held(Button.Guard);
+            queuedDodge|=Down(Button.Dodge);queuedSwap|=Down(Button.Switch);
+            queuedRelease|=Input.GetKeyUp(Settings.Key(Button.Attack));
+            if(Down(Button.Vertical))queuedAttack=Technique.Vertical;
+            else if(Down(Button.Diagonal))queuedAttack=Technique.Diagonal;
+            else if(Down(Button.Thrust))queuedAttack=Technique.Thrust;
+            else if(Down(Button.Heavy))queuedAttack=Technique.Heavy;
+            else if(Down(Button.Quick))queuedAttack=Technique.Quick;
+            else if(Down(Button.Bash))queuedAttack=Technique.Bash;
+            else if(Down(Button.Attack))queuedAttack=Technique.Horizontal;
+        }
+        private void OnApplicationFocus(bool focus)
+        {
+            if(!focus&&State==ScreenState.Match&&Role!=Side.Spectator)Pause();
+        }
+
+        private void OnGUI()=>hud?.Draw();
+
+        private Vector3 MoveVector(float yaw,float pitch=0)
+        {
+            int x=(Held(Button.Right)?1:0)-(Held(Button.Left)?1:0);
+            int z=(Held(Button.Forward)?1:0)-(Held(Button.Back)?1:0);
+            return Quaternion.Euler(pitch,yaw,0)*Vector3.ClampMagnitude(new Vector3(x,0,z),1);
+        }
+        private Intent Human(Fighter unit,Fighter other)
+        {
+            float yaw=Role==Side.Knight&&View.Lock?DuelRules.Yaw(other.Position-unit.Position):View.Yaw;
+            return new Intent{Move=MoveVector(yaw),Aim=View.Aim(unit,other),Yaw=yaw,Sprint=Held(Button.Sprint),Guard=Held(Button.Guard),
+                Draw=Held(Button.Attack)&&!queuedRelease,Release=queuedRelease,Swap=queuedSwap,Dodge=queuedDodge,Strike=queuedAttack};
+        }
+        private void FixedUpdate()
+        {
+            if(State!=ScreenState.Match&&State!=ScreenState.Finish)return;
+            StepRound(Step);
+        }
+        public void StepRound(float dt)
+        {
+            visualClock+=dt;
+            if(Ended){
+                if(Knight.Dead)Knight.Death+=dt;
+                if(Archer.Dead)Archer.Death+=dt;
+                return;
+            }
+            Clock+=dt;
+            Intent a=Role==Side.Knight?Human(Knight,Archer):knightBrain.Choose(this,Knight,Archer,Training&&Stationary);
+            Intent b=Role==Side.Archer?Human(Archer,Knight):archerBrain.Choose(this,Archer,Knight,Training&&Stationary);
+            ClearQueue();
+            Knight.Simulate(a,dt,this);Archer.Simulate(b,dt,this);
+            Physics.SyncTransforms();
+            Sweep(Knight,Archer,dt);
+            if(!Ended)Sweep(Archer,Knight,dt);
+            if(!Ended)AdvanceArrows(dt);
+            Foot(Knight,ref knightStep);Foot(Archer,ref archerStep);
+            if(!Training&&!Ended&&Clock>=Rules.seconds){
+                float ratio=Knight.Health/Knight.MaxHealth-Archer.Health/Archer.MaxHealth;
+                End(Mathf.Abs(ratio)<.004f?null:ratio>0?Side.Knight:Side.Archer);
+            }
+        }
+        private void Foot(Fighter u,ref float last)
+        {
+            if(u.StepCycle>last+Mathf.PI&&u.Velocity.sqrMagnitude>1.85f){
+                last=u.StepCycle;Audio.Play("step",u.Side==Role?.88f:.45f);
+                if(u.Sprint)Fx(u.Position+Vector3.up*.02f,false,4);
+            }
+        }
+
+        private void Sweep(Fighter attacker,Fighter defender,float dt)
+        {
+            if(!(attacker.Attack is Technique style)||defender.Dead)return;
+            Strike move=DuelRules.Moves[(int)style];
+            attacker.BladePose(attacker.AttackTime,out var hand0,out var tip0);
+            attacker.AttackTime+=dt;
+            if(attacker.AttackTime>=move.Duration){attacker.Attack=null;return;}
+            if(attacker.AttackSpent||attacker.AttackTime<move.Wind||attacker.AttackTime>move.Wind+move.Active)return;
+            attacker.BladePose(attacker.AttackTime,out var hand,out var tip);
+            bool blocked=false,found=false;
+            Hit best=default;
+            if(Cast(hand,tip,.038f,defender,attacker,false,out var radial)){
+                best=radial;found=true;blocked=radial.Part==Region.Shield;
+            }
+            for(int n=1;n<=6&&!blocked;n++){
+                float k=n/6f;
+                Vector3 p=Vector3.Lerp(hand,tip,k),q=Vector3.Lerp(hand0,tip0,k);
+                if(!Cast(q,p,.058f,defender,attacker,false,out var path))
+                    if(!TryOverlap(p,.065f,defender,out path))continue;
+                if(!found||path.Part==Region.Shield){best=path;found=true;blocked=path.Part==Region.Shield;}
+            }
+            if(!found)return;
+            attacker.AttackSpent=true;
+            if(blocked){
+                defender.Block(move.Damage*.36f,attacker.Position);
+                attacker.Stagger=Mathf.Max(attacker.Stagger,.19f);
+                Impact(best.Point,true,"shield");
+                if(defender.Shield<=0)ShowToast("Shield broken");
+                return;
+            }
+            if(defender.DodgeLeft>0&&defender.DodgeAge>.04f&&defender.DodgeAge<.23f){defender.Stats.Dodged++;return;}
+            if(defender.Side==Side.Archer&&!defender.Bow&&defender.Guard&&Vector3.Dot(defender.Facing,DuelRules.Flat(attacker.Position-defender.Position).normalized)>.56f&&defender.Spend(10)){
+                defender.Riposte=.63f;attacker.Stagger=.17f;Impact(best.Point,true,"shield");return;
+            }
+            float force=style==Technique.Bash?1.30f:Mathf.Min(.87f,move.Damage/56);
+            float amount=move.Damage*(attacker.Side==Side.Knight?1:.65f)*(1-DuelRules.Armor(defender.Side,best.Part)*.5f);
+            if(best.Part==Region.Head)amount*=1.18f;
+            attacker.Stats.Hits++;
+            Deal(attacker,defender,amount,best.Point,force);
+        }
+        private bool TryOverlap(Vector3 p,float radius,Fighter target,out Hit hit)
+        {
+            int count=Physics.OverlapSphereNonAlloc(p,radius,overlap,~0,QueryTriggerInteraction.Collide);
+            bool found=false;hit=default;
+            for(int i=0;i<count;i++){
+                if(!target.HitParts.TryGetValue(overlap[i],out Region region))continue;
+                if(!found||region==Region.Shield){
+                    hit=new Hit{Point=p,Normal=-target.Facing,Part=region};found=true;
+                    if(region==Region.Shield)break;
+                }
+            }
+            return found;
+        }
+
+        private bool Cast(Vector3 from,Vector3 to,float radius,Fighter target,Fighter source,bool world,out Hit best)
+        {
+            Vector3 delta=to-from;float length=delta.magnitude;
+            best=default;best.Distance=float.PositiveInfinity;
+            if(length<.00001f)return false;
+            int n=radius>0?Physics.SphereCastNonAlloc(from,radius,delta/length,query,length,~0,QueryTriggerInteraction.Collide):
+                Physics.RaycastNonAlloc(from,delta/length,query,length,~0,QueryTriggerInteraction.Collide);
+            for(int i=0;i<n;i++){
+                RaycastHit sample=query[i];
+                if(sample.distance>=best.Distance)continue;
+                if(target!=null&&target.HitParts.TryGetValue(sample.collider,out Region part)){
+                    if(part==Region.Shield&&Vector3.Dot(delta,target.Facing)>0)continue;
+                    best=new Hit{Point=sample.point,Normal=sample.normal,Distance=sample.distance,Part=part};
+                } else if(world&&!sample.collider.isTrigger&&sample.collider.attachedRigidbody!=Knight.Body&&sample.collider.attachedRigidbody!=Archer.Body)
+                    best=new Hit{Point=sample.point,Normal=sample.normal,Distance=sample.distance,World=true};
+            }
+            return !float.IsPositiveInfinity(best.Distance);
+        }
+
+        public bool WorldCast(Vector3 from,Vector3 offset,float radius,out float distance)
+        {
+            bool found=Cast(from,from+offset,radius,null,null,true,out Hit best);
+            distance=best.Distance;return found;
+        }
+        public void Loose(Fighter shooter)
+        {
+            var node=FighterModel.Arrow(matchRoot);
+            var trail=node.gameObject.AddComponent<TrailRenderer>();
+            if(!trailMat)trailMat=Resources.Load<Material>("DuelParticles");
+            if(trailMat)trail.sharedMaterial=trailMat;
+            trail.time=.068f;trail.minVertexDistance=.11f;trail.startWidth=.024f;trail.endWidth=.002f;
+            trail.startColor=new Color(1,.85f,.59f,.49f);trail.endColor=new Color(1,.82f,.58f,0);
+            trail.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+            trail.receiveShadows=false;
+            Vector3 v=shooter.Aim.normalized*DuelRules.Speed(shooter.Draw);
+            if(v.sqrMagnitude<1)v=shooter.Facing*DuelRules.Speed(shooter.Draw);
+            node.SetPositionAndRotation(shooter.BowOrigin,Quaternion.LookRotation(v));
+            projectiles.Add(new Projectile{Owner=shooter,Visual=node,Trail=trail,Position=shooter.BowOrigin,Velocity=v});
+            Audio.Play("release",shooter.Side==Role?1:.7f);
+        }
+        public Projectile FlyingArrow()
+        {
+            for(int i=projectiles.Count-1;i>=0;i--)if(!projectiles[i].Stuck)return projectiles[i];
+            return null;
+        }
+        public Vector2 ProjectileThreat(Fighter u)
+        {
+            Vector3 here=u.Position+Vector3.up*1.27f;
+            foreach(var a in projectiles) {
+                if(a.Owner==u||a.Stuck||a.Rebounded)continue;
+                var approach=a.Velocity-u.Velocity;
+                float t=Vector3.Dot(here-a.Position,approach)/approach.sqrMagnitude;
+                if(t<.023f||t>.53f)continue;
+                Vector3 candidate=a.Position+approach*t+Physics.gravity*(t*t*.5f);
+                if(Vector3.Distance(candidate,here)<.9f)return new Vector2(t,candidate.y-u.Position.y);
+            }
+            return Vector2.zero;
+        }
+        private void AdvanceArrows(float dt)
+        {
+            foreach(var a in projectiles){
+                if(a.Stuck)continue;
+                a.Age+=dt;
+                a.Velocity=(a.Velocity+Physics.gravity*dt)*(1-.063f*dt);
+                var target=a.Owner==Knight?Archer:Knight;
+                Vector3 next=a.Position+a.Velocity*dt;
+                if(!Cast(a.Position,next,0,target.Dead||a.Rebounded?null:target,a.Owner,true,out Hit hit)){
+                    a.Position=next;
+                    a.Visual.SetPositionAndRotation(next,Quaternion.LookRotation(a.Velocity));
+                    if(a.Age>.055f&&!a.Heard&&Vector3.Distance(next,View.Camera.transform.position)<1.21f){a.Heard=true;Audio.Play("whoosh",.75f);}
+                    if(a.Age>5||next.y<-2)Stick(a,null,next);
+                    continue;
+                }
+                float speed=a.Velocity.magnitude;
+                Vector3 direction=a.Velocity/speed;
+                if(hit.World){
+                    bool stone=(Rules.venue==Venue.CastleCourtyard||Rules.venue==Venue.AshenRuins)&&hit.Point.y>.24f;
+                    if(stone&&speed>15&&!a.Rebounded){Bounce(a,hit);continue;}
+                    Stick(a,null,hit.Point+direction*.034f);Impact(hit.Point,stone,stone?"steel":"wood");continue;
+                }
+                if(hit.Part==Region.Shield){
+                    target.Block(1+speed*.18f,a.Owner.Position);target.Stats.Blocked++;
+                    Stick(a,target.Model.Shield,hit.Point+direction*.037f);Impact(hit.Point,true,"shield");
+                    if(target.Shield<=0)ShowToast("Shield broken");
+                    continue;
+                }
+                float incidence=Mathf.Clamp01(-Vector3.Dot(direction,hit.Normal));
+                if(target.Side==Side.Knight&&DuelRules.Armor(target.Side,hit.Part)>.42f&&(incidence<.33f||speed<20)){
+                    Bounce(a,hit);continue;
+                }
+                a.Owner.Stats.Landed++;
+                Stick(a,target.Model.Figure,hit.Point+direction*Mathf.Lerp(.044f,.12f,incidence));
+                Deal(a.Owner,target,DuelRules.ArrowDamage(speed,incidence,hit.Part,target.Side),hit.Point,.34f);
+                if(Ended)break;
+            }
+        }
+        private void Bounce(Projectile a,Hit hit)
+        {
+            a.Position=hit.Point+hit.Normal*.042f;
+            a.Velocity=Vector3.Reflect(a.Velocity,hit.Normal)*.29f;
+            a.Rebounded=true;
+            a.Visual.SetPositionAndRotation(a.Position,Quaternion.LookRotation(a.Velocity));
+            Impact(hit.Point,true,"steel");
+        }
+        private void Stick(Projectile a,Transform host,Vector3 p)
+        {
+            a.Stuck=true;a.Position=p;
+            a.Visual.SetPositionAndRotation(p,Quaternion.LookRotation(a.Velocity));
+            a.Trail.emitting=false;
+            if(host)a.Visual.SetParent(host,true);
+        }
+        private void Deal(Fighter attacker,Fighter target,float baseDamage,Vector3 p,float force)
+        {
+            int dealt=target.Hurt(baseDamage*Rules.damage,attacker.Position,force,Training&&Rules.friendly);
+            attacker.Stats.Damage+=dealt;
+            numbers.Add((p,dealt,Time.unscaledTime+.64f));
+            Impact(p,target.Side==Side.Knight,target.Side==Side.Knight?"steel":"wood");
+            if(target.Side==Role)Flash=1;
+            if(target.Dead) End(attacker.Side);
+        }
+        private void Impact(Vector3 position,bool metallic,string audio)
+        {
+            Fx(position,metallic,metallic?24:13);Audio.Play(audio);
+            View.Impact(metallic?.15f:.094f);LastImpact=position;LastImpactUntil=Clock+.55f;
+        }
+        private void End(Side? winner)
+        {
+            if(Ended)return;
+            Winner=winner;Ended=true;State=ScreenState.Finish;finishWall=0;
+            if(!Training){
+                if(winner==Side.Knight)KnightScore++;
+                if(winner==Side.Archer)ArcherScore++;
+            }
+            if(!Training&&!automated){
+                PlayerPrefs.SetInt("KVA-finished",HistoryCount+1);
+                if(winner==Side.Knight)PlayerPrefs.SetInt("KVA-winsKnight",HistoryKnight+1);
+                if(winner==Side.Archer)PlayerPrefs.SetInt("KVA-winsArcher",HistoryArcher+1);
+                PlayerPrefs.Save();
+            }
+            ShowCall(winner.HasValue?winner+" wins":"Draw",1.45f);
+            Audio.Play("finish");FreeCursor();ClearQueue();Time.timeScale=.30f;
+        }
+        private void CreateEffects()
+        {
+            effects=DuelMeshes.Group("Combat debris",matchRoot).gameObject.AddComponent<ParticleSystem>();
+            effects.Stop();
+            var main=effects.main;
+            main.simulationSpace=ParticleSystemSimulationSpace.World;main.startLifetime=.51f;main.startSpeed=0;main.startSize=.036f;
+            main.gravityModifier=.61f;main.maxParticles=620;
+            var emission=effects.emission;emission.enabled=false;
+            var renderer=effects.GetComponent<ParticleSystemRenderer>();
+            var mat=Resources.Load<Material>("DuelParticles");
+            if(mat)renderer.sharedMaterial=mat;
+            renderer.renderMode=ParticleSystemRenderMode.Stretch;renderer.lengthScale=2.2f;
+            effects.Play();
+        }
+        public void Fx(Vector3 world,bool sparks,int count)
+        {
+            if(!effects)return;
+            for(int i=0;i<Mathf.RoundToInt(count*Rules.particles);i++){
+                var emit=new ParticleSystem.EmitParams{position=world,velocity=UnityEngine.Random.insideUnitSphere*(sparks?4.7f:1.5f)+Vector3.up*.7f,
+                    startLifetime=UnityEngine.Random.Range(.19f,.55f),startSize=UnityEngine.Random.Range(.021f,.049f),startColor=sparks?new Color(1,.66f,.23f,.92f):new Color(.7f,.6f,.43f,.59f)};
+                effects.Emit(emit,1);
+            }
+        }
+        private void LateUpdate()
+        {
+            if(Arena==null||!matchRoot||!matchRoot.gameObject.activeSelf)return;
+            if(State is ScreenState.Match or ScreenState.Finish or ScreenState.Replay){
+                Vector3 fly=Vector3.zero;
+                if(View.Mode==ViewMode.Free&&State==ScreenState.Match){
+                    fly=MoveVector(View.Yaw,View.Pitch)+(Held(Button.Rise)?Vector3.up:Vector3.zero)-(Held(Button.Descend)?Vector3.up:Vector3.zero);
+                    fly=Vector3.ClampMagnitude(fly,1)*(Held(Button.Sprint)?2.2f:1);
+                }
+                bool first=View.Mode==ViewMode.FirstPerson&&!Ended;
+                if(!Replaying) {
+                    Knight.Model.Pose(Knight,first&&Role==Side.Knight,visualClock);
+                    Archer.Model.Pose(Archer,first&&Role==Side.Archer,visualClock);
+                    if(visualClock>=lastCapture+.042f||tape.Count==0)Capture();
+                }
+                Arena.Tick(Replaying?playhead:visualClock);
+                View.Step(Mathf.Min(.075f,Time.unscaledDeltaTime),fly);
+            }
+            numbers.RemoveAll(x=>x.expires<Time.unscaledTime);
+        }
+
+        private void Capture()
+        {
+            lastCapture=visualClock;
+            tape.Add(new DuelSnapshot(visualClock,Clock,Knight,Archer,projectiles));
+            while(tape.Count>2&&tape[1].At<visualClock-10.04f)tape.RemoveAt(0);
+        }
+        public void Replay()
+        {
+            if(!ReplayAvailable)return;
+            State=ScreenState.Replay;replayFrame=0;playhead=tapeOrigin=tape[0].At;
+            Knight.Body.isKinematic=true;Archer.Body.isKinematic=true;
+            View.Cinema();FreeCursor();Time.timeScale=0;
+        }
+        private void UpdateReplay(float dt)
+        {
+            playhead+=dt;
+            while(replayFrame+1<tape.Count&&tape[replayFrame+1].At<=playhead)replayFrame++;
+            if(replayFrame+1>=tape.Count){StopReplay();return;}
+            var a=tape[replayFrame];var b=tape[replayFrame+1];
+            a.Apply(b,Mathf.InverseLerp(a.At,b.At,playhead),Knight,Archer,projectiles,playhead);
+        }
+        private void StopReplay()
+        {
+            var end=tape[^1];end.Apply(end,1,Knight,Archer,projectiles,end.At);
+            State=ScreenState.Results;
+            View.Step(.04f,Vector3.zero);
+        }
+    }
+}

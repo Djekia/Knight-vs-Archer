@@ -1,0 +1,105 @@
+
+using System;
+using UnityEngine;
+
+namespace KnightVsArcher
+{
+    public enum Side { Knight, Archer, Spectator }
+    public enum Venue { CastleCourtyard, PinewoodClearing, TournamentGrounds, AshenRuins }
+    public enum Difficulty { Easy, Normal, Hard, Expert }
+    public enum ViewMode { ThirdPerson, FirstPerson, Cinematic, Free, Arrow }
+    public enum Technique { Horizontal, Vertical, Diagonal, Thrust, Heavy, Quick, Running, Counter, Bash }
+    public enum Region { Head, Torso, Arm, Leg, Shield }
+    public enum Weather { Sunny, Cloudy, Rain, Fog }
+    public enum Daylight { Day, Dusk, Night }
+    public enum Button { Forward, Back, Left, Right, Sprint, Dodge, Attack, Guard, Vertical, Diagonal, Thrust, Heavy, Quick, Bash, Switch, Camera, Slow, Pause, Reset, Target, Arrow, Rise, Descend }
+
+    [Serializable]
+    public class DuelSettings
+    {
+        public int distance=15, seconds=150, arrows=16, shield=100, rounds=1, graphics=2;
+        public int shadowQuality=2, textureQuality=2;
+        public int knightHealth=150, archerHealth=100, knightStamina=100, archerStamina=120;
+        public float recovery=1, damage=1, slow=.3f, sensitivity=1, cameraDistance=4.4f, fov=66, shake=.5f;
+        public float master=.7f, music=.22f, combat=.8f, ambience=.32f, resolution=1, particles=.8f;
+        public bool friendly=true, fps, fog=true, contact=true, blur, firstPerson, shadows=true, antialias=true;
+        public Side role=Side.Knight;
+        public Venue venue=Venue.CastleCourtyard;
+        public Difficulty difficulty=Difficulty.Normal;
+        public Weather weather=Weather.Cloudy;
+        public Daylight daylight=Daylight.Day;
+        public KeyCode[] bindings=StandardKeys();
+        public static KeyCode[] StandardKeys() => new[] { KeyCode.W,KeyCode.S,KeyCode.A,KeyCode.D,KeyCode.LeftShift,KeyCode.Space,KeyCode.Mouse0,KeyCode.Mouse1,
+            KeyCode.Alpha1,KeyCode.Alpha2,KeyCode.Alpha3,KeyCode.Alpha4,KeyCode.Alpha5,KeyCode.F,KeyCode.Q,KeyCode.C,KeyCode.V,KeyCode.Escape,KeyCode.R,KeyCode.T,KeyCode.X,KeyCode.E,KeyCode.Z };
+        public static DuelSettings Read()
+        {
+            var value=new DuelSettings();
+            try { JsonUtility.FromJsonOverwrite(PlayerPrefs.GetString("KVA-settings-v1","{}"),value); }
+            catch (ArgumentException) { value=new DuelSettings(); }
+            if(value.bindings==null||value.bindings.Length!=StandardKeys().Length) value.bindings=StandardKeys();
+            if(value.distance!=5&&value.distance!=15&&value.distance!=20) value.distance=15;
+            return value;
+        }
+        public void Save() { PlayerPrefs.SetString("KVA-settings-v1",JsonUtility.ToJson(this)); PlayerPrefs.Save(); }
+        public DuelSettings Snapshot() => JsonUtility.FromJson<DuelSettings>(JsonUtility.ToJson(this));
+        public KeyCode Key(Button button) => bindings[(int)button];
+    }
+
+    public readonly struct Strike
+    {
+        public readonly string Name;
+        public readonly float Damage, Cost, Wind, Active, Recovery, Reach, StartAngle, EndAngle, StartY, EndY;
+        public readonly bool Poke;
+        public Strike(string name,float dmg,float cost,float wind,float active,float recovery,float reach,float a,float b,float y,float z,bool poke=false)
+        {Name=name;Damage=dmg;Cost=cost;Wind=wind;Active=active;Recovery=recovery;Reach=reach;StartAngle=a;EndAngle=b;StartY=y;EndY=z;Poke=poke;}
+        public float Duration=>Wind+Active+Recovery;
+    }
+
+    public static class DuelRules
+    {
+        public static readonly Strike[] Moves={
+            new("Horizontal slash",32,13,.25f,.19f,.32f,1.79f,-86,81,1.40f,1.34f),
+            new("Vertical slash",40,16,.32f,.18f,.37f,1.79f,-8,7,2.42f,.55f),
+            new("Diagonal slash",35,14,.26f,.18f,.33f,1.81f,-63,51,2.12f,.73f),
+            new("Thrust",28,11,.22f,.18f,.28f,2.13f,0,0,1.49f,1.48f,true),
+            new("Heavy cut",54,27,.46f,.24f,.51f,1.88f,93,-67,2.16f,.74f),
+            new("Quick cut",21,8,.13f,.16f,.22f,1.57f,63,-37,1.25f,1.41f),
+            new("Running cut",44,22,.24f,.20f,.43f,2.0f,-74,63,1.69f,1.24f),
+            new("Riposte",42,10,.12f,.18f,.27f,2.01f,-8,9,1.50f,1.62f,true),
+            new("Shield bash",16,20,.18f,.17f,.37f,1.34f,-10,10,1.27f,1.32f),
+        };
+        public static readonly float[] Reaction={.34f,.22f,.145f,.105f};
+        public static readonly float[] Error={.095f,.054f,.031f,.017f};
+        public static readonly float[] Mistake={.33f,.19f,.10f,.065f};
+        public static readonly string[] Venues={"Castle Courtyard","Pinewood Clearing","Tournament Grounds","Ashen Ruins"};
+        public static Vector3 Flat(Vector3 v)=>new(v.x,0,v.z);
+        public static float Yaw(Vector3 v)=>Mathf.Atan2(v.x,v.z)*Mathf.Rad2Deg;
+        public static Vector3 Axis(float yaw)=>Quaternion.Euler(0,yaw,0)*Vector3.forward;
+        public static float Speed(float draw)=>Mathf.Lerp(17,57,Mathf.Pow(Mathf.Clamp01(draw),.82f));
+        public static float Armor(Side side,Region location)=>side==Side.Knight?location switch {
+            Region.Head=>.51f,Region.Torso=>.48f,Region.Arm=>.29f,_=>.33f,
+        }:location switch {Region.Head=>.09f,Region.Torso=>.19f,Region.Arm=>.10f,_=>.12f};
+        public static float ArrowDamage(float speed,float angle,Region location,Side side)
+        {
+            float locationMultiplier=location switch {Region.Head=>1.48f,Region.Arm=>.73f,Region.Leg=>.84f,_=>1};
+            return (7+speed*.64f)*locationMultiplier*(1-Armor(side,location))*Mathf.Lerp(.53f,1,angle);
+        }
+        public static string Clock(float seconds)
+        {
+            int s=Mathf.Max(0,Mathf.FloorToInt(seconds));
+            return $"{s/60}:{s%60:00}";
+        }
+    }
+    public struct Intent
+    {
+        public Vector3 Move, Aim;
+        public float Yaw;
+        public bool Sprint, Guard, Dodge, Draw, Release, Swap;
+        public Technique? Strike;
+    }
+    public struct RoundStats
+    {
+        public int Damage, Fired, Landed, Blocked, Dodged, Hits;
+        public readonly string Accuracy => Fired==0 ? "—" : $"{Mathf.RoundToInt(100f*Landed/Fired)}%";
+    }
+}
