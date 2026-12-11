@@ -7,7 +7,7 @@ namespace KnightVsArcher
     {
         public readonly Vector3 Direction;
         public readonly float Motion, Run, Pelvis, Lean, Twist, Phase, Air, Landing;
-        private readonly float distance, stance, asymmetry, brace, tuck;
+        private readonly float distance, stance, asymmetry, brace, tuck, lift, step;
 
         private DuelGait(Vector3 direction,float speed,Fighter f)
         {
@@ -15,20 +15,27 @@ namespace KnightVsArcher
             Motion=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.095f,2.1f,speed));
             Run=Mathf.InverseLerp(2.85f,6.05f,speed);
             Phase=f.StepCycle;
-            Air=f.Grounded?0:Mathf.SmoothStep(.32f,1,Mathf.Clamp01(.64f+f.AirVelocity*.11f));
+            lift=Mathf.InverseLerp(-4.6f,4.6f,f.AirVelocity);
+            Air=f.Grounded?0:Mathf.Sin(lift*Mathf.PI)*.88f+.12f;
             Landing=Mathf.SmoothStep(0,1,f.Land);
             distance=CycleLength(speed);
-            stance=Mathf.Lerp(.60f,.435f,Run);
+            stance=Mathf.Lerp(.58f,.405f,Run);
+            step=0;
+            if(f.Attack is Technique move){
+                var strike=DuelRules.Move(f.Side,move);
+                step=Mathf.SmoothStep(0,1,f.AttackTime/(strike.Wind+strike.Active*.45f))*
+                    (1-Mathf.SmoothStep(0,1,(f.AttackTime-strike.Wind-strike.Active)/strike.Recovery))*(1-Air)*(1-Motion);
+            }
             asymmetry=Mathf.Cos(Phase);
             float strideCompression=(.022f+.061f*Run)*Motion;
-            Pelvis=-(f.Grounded?strideCompression*(.46f+.54f*Mathf.Cos(2*Phase))+.126f*Landing:.043f*Air);
+            Pelvis=-(f.Grounded?strideCompression*(.46f+.54f*Mathf.Cos(2*Phase-Mathf.PI*stance*2))+.126f*Landing:.043f*Air);
             tuck=f.Roll&&f.DodgeLeft>0?Mathf.Sin(Mathf.PI*Mathf.Clamp01(f.DodgeAge/.43f)):0;
             brace=(1-Motion)*(1-Air)*(.48f+.48f*f.GuardBlend);
-            Pelvis-=brace*.042f+tuck*.13f;
+            Pelvis-=brace*.042f+tuck*.13f+step*.048f;
             Lean=tuck*36+Motion*Mathf.Lerp(3,16,Run)*Mathf.Clamp(direction.z,-.52f,1)+Landing*14+Air*5;
-            Twist=Mathf.Sin(Phase)*Motion*Mathf.Lerp(3.3f,7.2f,Run);
+            Twist=asymmetry*Motion*Mathf.Lerp(4.6f,9.2f,Run)*(1-Air);
         }
-        public static float CycleLength(float speed)=>Mathf.Lerp(1.11f,2.76f,Mathf.InverseLerp(1.4f,6.2f,speed));
+        public static float CycleLength(float speed)=>Mathf.Lerp(1.27f,2.64f,Mathf.InverseLerp(1.4f,6.2f,speed));
         public static DuelGait Sample(Fighter f,Transform facing)
         {
             var local=facing.InverseTransformDirection(f.Motion);
@@ -45,8 +52,12 @@ namespace KnightVsArcher
             var foot=new Vector3(side*(.149f+Mathf.Abs(Direction.x)*.047f),.106f+height,0)+Direction*(contactOffset*Motion);
             foot.x+=side*brace*.052f;
             foot.z-=side*brace*.17f;
-            foot.z+=Air*(i==0?.31f:-.24f);
-            foot.y+=Air*(i==0?.323f:.242f);
+            // Keep the feet on their own side on a lateral step.
+            foot.x=side*Mathf.Max(.086f,foot.x*side);
+            foot.z-=side*(.092f*Mathf.Abs(Direction.x)*Motion+.138f*step);
+            foot.z+=Air*(i==0?.22f+.10f*lift:-.21f);
+            foot.y+=Air*(i==0?.26f+.12f*lift:.21f)+(i==0?.052f:0)*Mathf.Sin(step*Mathf.PI);
+            foot.y=Mathf.Lerp(foot.y,.106f+Air*(i==0?.34f:.22f),Air);
             return Vector3.Lerp(foot,new Vector3(side*.15f,.51f,-.22f),tuck);
         }
         public float FootPitch(int i)
@@ -54,8 +65,8 @@ namespace KnightVsArcher
             float t=Mathf.Repeat(Phase/(Mathf.PI*2)+i*.5f,1);
             float push=Mathf.SmoothStep(0,1,Mathf.InverseLerp(stance*.7f,stance,t));
             float swing=Mathf.InverseLerp(stance,1,t);
-            return Motion*(t<stance?push*Mathf.Lerp(-9,-15,Run):
-                Mathf.Lerp(-17,10,Mathf.SmoothStep(0,1,swing))*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.70f,1,swing))))-Air*18;
+            return Motion*Direction.z*(1-Air)*(t<stance?push*Mathf.Lerp(9,17,Run):
+                Mathf.Lerp(17,-10,Mathf.SmoothStep(0,1,swing))*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.70f,1,swing))))-Air*14;
         }
         public Vector3 FreeHand(int i)
         {

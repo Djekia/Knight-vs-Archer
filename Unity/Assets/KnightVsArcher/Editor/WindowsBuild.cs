@@ -39,7 +39,7 @@ namespace KnightVsArcher
                 throw new InvalidOperationException("The generated archer's skinned model and bow FBXs must be imported before building.");
             PrepareImpact("SwordMetal.mp3");
             PrepareImpact("PollaxeHit.wav");
-            PlayerSettings.bundleVersion="1.4.0";
+            PlayerSettings.bundleVersion="1.5.0";
             PlayerSettings.defaultScreenWidth=1280;
             PlayerSettings.defaultScreenHeight=800;
             PlayerSettings.fullScreenMode=FullScreenMode.Windowed;
@@ -54,7 +54,7 @@ namespace KnightVsArcher
         public static void Build()
         {
             Prepare();
-            const string folder="Builds/Windows-1.4.0";
+            const string folder="Builds/Windows-1.5.0";
             Directory.CreateDirectory(folder);
             BuildReport report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{
                 scenes=new[]{scenePath},target=BuildTarget.StandaloneWindows64,

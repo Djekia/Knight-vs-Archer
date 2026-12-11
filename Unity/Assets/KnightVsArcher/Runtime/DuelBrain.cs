@@ -26,6 +26,11 @@ namespace KnightVsArcher
             if(u.Side==Side.Knight) Knight(game,u,e,ref intent,line,lateral,distance,angle,aware,low,threatening);
             else if(u.Side==Side.Mercenary) Mercenary(game,u,e,ref intent,line,lateral,distance,angle,aware,low,threatening);
             else Archer(game,u,e,ref intent,line,lateral,distance,angle,aware,low,threatening,scale);
+            if(intent.Guard&&aware&&e.Attack is Technique incoming&&Random.value<.48f+.14f*scale)
+                intent.GuardLine=DuelRules.Direction(incoming);
+            else intent.GuardLine=u.GuardLine;
+            if(intent.Strike==Technique.Horizontal&&u.Riposte<=0)
+                intent.Strike=DuelRules.Cut((Line)Random.Range(0,4));
             intent.Move=Contain(intent.Move,u.Position,game.Arena.Limit);
             if(u.Side==Side.Archer&&distance<2.55f&&intent.Move.sqrMagnitude<.22f)
                 intent.Move=Contain(-lateral-DuelRules.Flat(u.Position).normalized*.71f,u.Position,game.Arena.Limit);

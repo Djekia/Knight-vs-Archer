@@ -11,7 +11,7 @@ namespace KnightVsArcher
         public bool Aiming {get;set;}
         public float Yaw,Pitch;
         private Vector3 free,follow,look;
-        private float cuts,kick;
+        private float cuts,kick,boom;
         private int shot;
         private bool snap;
         private readonly DuelGame game;
@@ -23,7 +23,7 @@ namespace KnightVsArcher
             Yaw=right?180+(side==Side.Archer&&Mode==ViewMode.ThirdPerson?Mathf.Asin(.78f/game.Rules.distance)*Mathf.Rad2Deg:0):0;
             Pitch=side==Side.Archer?-.24f:.27f;
             Lock=side is Side.Knight or Side.Mercenary;Aiming=false;kick=cuts=0;shot=0;snap=true;
-            free=Camera.transform.position;
+            boom=game.Settings.cameraDistance;free=Camera.transform.position;
         }
         public void Flip()
         {
@@ -53,7 +53,8 @@ namespace KnightVsArcher
             var axis=Direction();
             var p=u.Position+Vector3.up*(Mode==ViewMode.FirstPerson?1.84f:1.59f);
             if(Mode!=ViewMode.FirstPerson)p=p-axis*game.Settings.cameraDistance*(Aiming?.66f:1)+(Quaternion.Euler(0,Yaw,0)*Vector3.right)*.78f;
-            float depth=Mathf.Max(4,Vector3.Dot(e.Position-p,axis));
+            if(!snap&&Mode==ViewMode.ThirdPerson)p=Camera.transform.position;
+            float depth=Mathf.Max(1,Vector3.Dot(e.Position-p,axis));
             return (p+depth*axis-u.BowOrigin).normalized;
         }
         public void Step(float dt,Vector3 fly)
@@ -63,6 +64,7 @@ namespace KnightVsArcher
             Vector3 eye,target;
             float range=Vector3.Distance(a.Position,b.Position), limit=game.Arena.Limit-.37f;
             bool wholeMatch=game.Ended||game.Replaying;
+            bool playerView=!wholeMatch&&(Mode==ViewMode.ThirdPerson||Mode==ViewMode.FirstPerson);
             if(Mode==ViewMode.Free&&!wholeMatch) {
                 free+=fly*dt*8;
                 free.y=Mathf.Clamp(free.y,.7f,20);free.x=Mathf.Clamp(free.x,-limit,limit);free.z=Mathf.Clamp(free.z,-limit,limit);
@@ -86,26 +88,35 @@ namespace KnightVsArcher
                 eye.y=height+range*.064f;
             } else {
                 if(Lock){
-                    Yaw=Mathf.LerpAngle(Yaw,DuelRules.Yaw(other.Position-u.Position),1-Mathf.Exp(-dt*13));
-                    Pitch=Mathf.Lerp(Pitch,.27f,1-Mathf.Exp(-dt*9));
+                    Yaw=Mathf.LerpAngle(Yaw,DuelRules.Yaw(other.transform.position-u.transform.position),snap?1:1-Mathf.Exp(-dt*24));
+                    Pitch=Mathf.Lerp(Pitch,Mode==ViewMode.FirstPerson?4:Mathf.Lerp(25,6,Mathf.InverseLerp(1,6,range)),snap?1:1-Mathf.Exp(-dt*12));
                 }
                 Vector3 axis=Direction();
                 Vector3 anchor=u.transform.position+Vector3.up*(Mode==ViewMode.FirstPerson?1.84f:1.59f);
                 eye=anchor;
                 if(Mode==ViewMode.ThirdPerson){
-                    Vector3 offset=-axis*game.Settings.cameraDistance*(Aiming?.66f:1)+(Quaternion.Euler(0,Yaw,0)*Vector3.right)*.78f;
-                    if(game.WorldCast(anchor,offset,.17f,out float blocked))offset=offset.normalized*Mathf.Max(.25f,blocked-.21f);
-                    eye+=offset;
+                    float distance=game.Settings.cameraDistance*(Aiming?.66f:Lock?Mathf.Lerp(.78f,1,Mathf.InverseLerp(1,8,range)):1);
+                    Vector3 offset=-axis*distance+Quaternion.Euler(0,Yaw,0)*Vector3.right*(Lock?Mathf.Lerp(2.12f,1.13f,Mathf.InverseLerp(1,5,range)):.78f);
+                    float allowed=offset.magnitude;
+                    if(game.WorldCast(anchor,offset,.24f,out float blocked))allowed=Mathf.Max(.19f,blocked-.08f);
+                    // Retract immediately against cover, ease back out after it clears.
+                    boom=snap||allowed<boom?allowed:Mathf.Lerp(boom,allowed,1-Mathf.Exp(-dt*10));
+                    eye+=offset.normalized*boom;
                 }
                 target=eye+axis*9;
             }
             var bounded=new Vector3(Mathf.Clamp(eye.x,-limit,limit),Mathf.Max(.37f,eye.y),Mathf.Clamp(eye.z,-limit,limit));
             if(game.Role!=Side.Spectator&&!wholeMatch&&Mode!=ViewMode.Arrow)target+=bounded-eye;
-            float smoothing=snap?1:1-Mathf.Exp(-dt*(game.Role==Side.Spectator?6.5f:17));
-            follow=Vector3.Lerp(follow,bounded,smoothing);look=Vector3.Lerp(look,target,snap?1:1-Mathf.Exp(-dt*26));snap=false;
+            if(playerView&&Lock){
+                Vector3 focus=other.transform.position+Vector3.up*1.27f;
+                target=focus;
+                if(Mode==ViewMode.ThirdPerson)target+=Vector3.up*.12f;
+            }
+            float smoothing=playerView||snap?1:1-Mathf.Exp(-dt*(game.Role==Side.Spectator?6.5f:17));
+            follow=Vector3.Lerp(follow,bounded,smoothing);look=Vector3.Lerp(look,target,playerView||snap?1:1-Mathf.Exp(-dt*26));snap=false;
             kick*=Mathf.Exp(-dt*11);
             Camera.fieldOfView=Mathf.Lerp(Camera.fieldOfView,game.Settings.fov*(Aiming&&!wholeMatch?.75f:1.0f),1-Mathf.Exp(-dt*15));
-            var bump=Random.insideUnitSphere*kick*game.Settings.shake;
+            var bump=Vector3.up*(kick*game.Settings.shake*.34f);
             Camera.transform.SetPositionAndRotation(follow+bump,Quaternion.LookRotation(look-follow));
         }
     }

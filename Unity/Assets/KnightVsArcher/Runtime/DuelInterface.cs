@@ -204,6 +204,15 @@ namespace KnightVsArcher
             var player=game.Controlled;
             bool bow=player?.Bow==true&&!game.Ended;
             if(bow&&game.State==DuelGame.ScreenState.Match)Crosshair(player.Draw);
+            if(!replay&&game.State==DuelGame.ScreenState.Match){
+                if(player!=null&&!bow)Compass(player,player==game.Left?game.Right:game.Left);
+                string cue=Time.unscaledTime<game.ContactUntil?game.Contact:
+                    player!=null&&player.LowEnergyUntil>Time.unscaledTime?"LOW STAMINA":null;
+                if(cue!=null){
+                    var banner=new Rect(width*.5f-76,height*.60f,152,29);
+                    Fill(banner,overlay);CenterAt(banner,cue,tags);
+                }
+            }
             if(!replay&&player!=null&&player.Riposte>0&&!player.Bow&&!player.Dead){
                 var prompt=new Rect(width*.5f-107,height*.68f,214,37);
                 Fill(prompt,panel);
@@ -232,14 +241,36 @@ namespace KnightVsArcher
             string instructions=replay?$"{Key(Button.Pause)}  End replay":game.Role==Side.Spectator?
                 $"{Key(Button.Camera)}  Camera     {Key(Button.Slow)}  Slow motion     {Key(Button.Arrow)}  Arrow view     {Key(Button.Pause)}  Pause":
                 bow?$"{Key(Button.Attack)}  Draw / release    {Key(Button.Guard)}  Aim    {Key(Button.CancelDraw)}  Cancel    {Key(Button.Switch)}  Sword    {Key(Button.Jump)}  Jump    {Key(Button.Dodge)}  Dodge":
-                game.Role==Side.Knight?$"{Key(Button.Attack)}  Slash    {Key(Button.Guard)}  Shield    {Key(Button.Bash)}  Bash    {Key(Button.Jump)}  Jump    {Key(Button.Dodge)}  Dodge    {Key(Button.Target)}  {(game.View.Lock?"Unlock":"Lock target")}":
-                game.Role==Side.Mercenary?$"{Key(Button.Attack)}  Sweep    {Key(Button.Vertical)}  Chop    {Key(Button.Thrust)}  Thrust    {Key(Button.Guard)}  Parry    {Key(Button.Bash)}  Butt strike    {Key(Button.Jump)}  Jump":
-                $"{Key(Button.Attack)}  Slash    {Key(Button.Guard)}  Parry    {Key(Button.Switch)}  Bow    {Key(Button.Jump)}  Jump    {Key(Button.Dodge)}  Dodge";
+                $"{(game.View.Lock?"Mouse / arrows":"Arrow keys")}  Direction     {Key(Button.Attack)}  Cut     {Key(Button.Guard)}  Match guard     {Key(Button.Target)}  {(game.View.Lock?"Unlock":"Lock")}     "+
+                (game.Role==Side.Archer?$"{Key(Button.Switch)}  Bow":$"{Key(Button.Bash)}  Bash");
             Fill(new Rect(227,height-65,width-454,46),new Color(.025f,.033f,.037f,.73f));
             CenterAt(new Rect(227,height-58,width-454,41),instructions,small);
             string effect=game.Slow?$"Slow motion · {S.slow:0.00}×":ViewLabel(game.View.Mode);
             if(S.fps)effect+=$"  /  {Mathf.RoundToInt(game.FPS)} FPS";
             RightAt(new Rect(width-223,height-57,194,42),effect,small);
+        }
+        private void Compass(Fighter player,Fighter rival)
+        {
+            Line chosen=player.Attack is Technique move?DuelRules.Direction(move):game.SelectedLine;
+            Line? danger=rival.Attack is Technique attack&&!rival.AttackSpent&&game.Range<3.6f?
+                DuelRules.Direction(attack):null;
+            Vector2 origin=new(width*.5f,height*.5f);
+            for(int i=0;i<4;i++){
+                Vector2 axis=i switch {0=>Vector2.left,1=>Vector2.up,2=>Vector2.right,_=>Vector2.down};
+                // GUI coordinates increase downward.
+                axis.y=-axis.y;
+                bool selected=(int)chosen==i,incoming=danger==(Line)i;
+                var point=origin+axis*37;
+                bool vertical=axis.x==0;
+                float w=vertical?21:5,h=vertical?5:21;
+                var mark=new Rect(point.x-w/2,point.y-h/2,w,h);
+                Fill(new Rect(mark.x-1,mark.y-1,w+2,h+2),overlay);
+                Fill(mark,selected?player.Guard?Hex(0x71e8cb):Hex(0xffce68):new Color(.89f,.86f,.76f,.56f));
+                if(incoming){
+                    mark.position+=axis*10;
+                    Fill(mark,Hex(0xff4935));
+                }
+            }
         }
         private string Key(Button id)=>S.Key(id) switch{
             KeyCode.Mouse0=>"LMB",KeyCode.Mouse1=>"RMB",KeyCode.Mouse2=>"MMB",KeyCode.LeftShift=>"Shift",KeyCode.LeftControl=>"Ctrl",KeyCode.Escape=>"Esc",
@@ -263,7 +294,7 @@ namespace KnightVsArcher
                 Side.Mercenary=>"Pollaxe",_=>$"{f.Ammo} arrows",
             };
             Text(new Rect(r.x+13,r.y+61,140,15),resource,small);
-            string state=f.Dead?"Fallen":f.Stagger>0?"Staggered":f.Riposte>0?"Riposte ready":f.Attack is Technique strike?DuelRules.Move(f.Side,strike).Name:f.Drawing?"Drawing":f.Guard?"Guarding":game.Role==f.Side?$"{Mathf.CeilToInt(f.Energy)} stamina":f.TacticalState;
+            string state=f.Dead?"Fallen":f.Exhausted?"Exhausted":f.Stagger>0?"Staggered":f.Riposte>0?"Riposte ready":f.Attack is Technique strike?DuelRules.Move(f.Side,strike).Name:f.Drawing?"Drawing":f.Guard?"Guarding":game.Role==f.Side?$"{Mathf.CeilToInt(f.Energy)} stamina":f.TacticalState;
             RightAt(new Rect(r.x+138,r.y+60,r.width-151,16),state,small);
         }
         private static void Meter(Rect r,float amount,Color bar)
@@ -411,7 +442,7 @@ namespace KnightVsArcher
                 case 1:
                     Choice("Graphics preset",S.graphics,new[]{0,1,2,3},x=>{
                         S.graphics=x;S.shadowQuality=x;S.textureQuality=x;S.contact=x>0;
-                        S.shadows=x>0;S.antialias=x>0;S.particles=new[]{.35f,.6f,.8f,1f}[x];S.resolution=x<2?.85f:1;
+                        S.shadows=x>0;S.antialias=x>0;S.particles=new[]{.35f,.6f,.8f,1f}[x];S.resolution=1;
                     },x=>new[]{"Low","Medium","High","Ultra"}[x]);
                     Toggle("Dynamic shadows",S.shadows,x=>S.shadows=x);
                     Choice("Shadow quality",S.shadowQuality,new[]{0,1,2,3},x=>S.shadowQuality=x,x=>new[]{"Low","Medium","High","Ultra"}[x]);
@@ -420,7 +451,7 @@ namespace KnightVsArcher
                     Amount("Render scale",S.resolution,.55f,1f,.05f,x=>S.resolution=x,"%",true);
                     Amount("Particle density",S.particles,0,1f,.10f,x=>S.particles=x,"%",true);
                     Toggle("Atmospheric fog",S.fog,x=>S.fog=x);
-                    Toggle("Camera motion blur",S.blur,x=>S.blur=x);
+                    Toggle("Spectator motion blur",S.blur,x=>S.blur=x);
                     Toggle("Depth-based ambient occlusion",S.contact,x=>S.contact=x);
                     Toggle("Frame rate counter",S.fps,x=>S.fps=x);
                     break;
@@ -440,7 +471,7 @@ namespace KnightVsArcher
                     break;
                 case 4:
                     foreach(Button id in Enum.GetValues(typeof(Button)))
-                        Add(id switch {Button.Attack=>"Attack / draw bow",Button.Guard=>"Shield / aim / parry",Button.Target=>"Knight target lock",
+                        Add(id switch {Button.Attack=>"Attack / draw bow",Button.Guard=>"Shield / aim / parry",Button.Target=>"Melee target lock",
                             Button.Arrow=>"Follow an arrow",Button.Dodge=>"Dodge / roll with sprint",Button.Jump=>"Jump",Button.CancelDraw=>"Cancel bow draw",Button.Reset=>"Restart round",
                             Button.Bash=>"Shield bash / butt strike",Button.Switch=>"Switch Archer weapon",Button.Rise=>"Climb spectator camera",Button.Descend=>"Lower spectator camera",_=>id.ToString()},
                             capture==id?"Press a key":Key(id),()=>capture=id);

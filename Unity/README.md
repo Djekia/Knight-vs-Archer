@@ -1,6 +1,6 @@
 # Knight vs Archer · Unity edition
 
-Open **Builds/Windows-1.4.0/Knight vs Archer.exe** to play. Keep the executable and its adjacent files together. This is a standalone Windows x64 Unity player.
+Open **Builds/Windows-1.5.0/Knight vs Archer.exe** to play. Keep the executable and its adjacent files together. This is a standalone Windows x64 Unity player.
 
 To edit the game, open this folder as a Unity project in **6000.6.8f1**. Open **Assets/KnightVsArcher/Scenes/Duel.unity** and press Play. To rebuild on Windows, use **Knight vs Archer → Build Windows** from the Unity editor menu.
 
@@ -8,27 +8,34 @@ To edit the game, open this folder as a Unity project in **6000.6.8f1**. Open **
 
 Select a fighter, then click the battleground or opponent to cycle through available choices. **Begin duel** starts the selected match. **Training** uses the selected fighter. **Watch AI battle** follows the Knight against the configured spectator rival.
 
-Raise guard within 180 ms of melee contact to reduce the stamina cost and stagger the attacker. Press the normal attack during the riposte prompt, even while holding guard. Press an attack during the last 160 ms of recovery to queue one follow-up.
+## Directional combat
+
+Flick the mouse while locked on or use the arrow keys in either camera control mode. Gold marks your selected direction. Left and right sweep from opposite sides, up cuts overhead and down rises from below. A red outer mark shows an incoming attack. Match its position and hold guard. The inner mark turns green while guarding. Sword and pollaxe parries require a match. A misplaced shield can still physically block but costs more durability and stamina and gives no counter.
+
+Raise a matching guard within 180 ms of melee contact to reduce the stamina cost and stagger the attacker. Press the normal attack during the riposte prompt, even while holding guard. Press an attack during the last 160 ms of recovery to queue one follow-up.
+
+Rest between exchanges to recover stamina. Standing still recovers 22 points per second, moving recovers 14 and holding guard recovers 3 at the default recovery setting. Dropping below 9 locks out sprinting until stamina reaches 26. A fully drawn bow costs 5 points per second.
 
 ## Controls
 
 | Input | Action |
 | --- | --- |
-| W A S D and mouse | Move and aim |
-| Left mouse | Slash. Sprint for a running cut or attack immediately after a block for a riposte. |
+| W A S D | Move or circle a locked target |
+| Mouse flick while locked / arrow keys | Choose attack or guard direction |
+| Left mouse | Cut from the selected direction. Sprint forward with left selected for a running cut. Press during the riposte prompt to counter. |
 | Left mouse as Archer with bow | Hold to draw, release to fire |
 | Right mouse | Raise shield, aim bow, or parry with short sword |
 | G | Cancel the current bow draw |
 | 1 / 2 / 3 / 4 / 5 | Vertical, diagonal, thrust, heavy, and quick attacks |
 | F / Q | Shield bash as Knight, pollaxe butt strike as Mercenary / switch weapon as Archer |
 | Shift / Space / Ctrl | Sprint / jump / directional dodge. Hold Shift and press Ctrl to roll. |
-| T / C | Knight and Mercenary target lock / camera mode |
+| T / C | Melee target lock / camera mode |
 | V / X | Slow motion / arrow camera |
 | R / Esc | Restart / pause |
 
 In Spectator mode, **C** toggles free flight and cinematic view. **E** climbs and **Z** descends. In Training, pause to switch fighters or enable sparring. Settings and keyboard or mouse bindings are stored locally.
 
-Choose **Play as Mercenary** to use the two-handed pollaxe. **Left click** sweeps, **1** chops overhead, **3** thrusts with the spike, **F** strikes with the butt at close range, and **right mouse** parries melee attacks. Use **Settings → Battle → Opponent** to choose the Knight or Archer. You can also choose the Mercenary as an AI opponent, including in Spectator mode.
+Choose **Mercenary** to use the two-handed pollaxe. **Left click** sweeps, **1** chops overhead, **3** thrusts with the spike, **F** strikes with the butt at close range, and **right mouse** parries melee attacks. Use **Settings → Battle → Opponent** to choose the Knight or Archer. You can also choose the Mercenary as an AI opponent, including in Spectator mode.
 
 ## Project layout
 
@@ -56,7 +63,7 @@ The two recordings live under `Assets/KnightVsArcher/Resources/CombatAudio/`. Th
 ## Native smoke test
 
 ```powershell
-& '.\Builds\Windows-1.4.0\Knight vs Archer.exe' -batchmode -nographics -kva-smoke -logFile "$env:TEMP\kva-native-smoke.log"
+& '.\Builds\Windows-1.5.0\Knight vs Archer.exe' -batchmode -nographics -kva-smoke -logFile "$env:TEMP\kva-native-smoke.log"
 ```
 
 The test covers all three fighters (including the Archer's generated skinned rig), pollaxe active frames and parries, selectable opponents, jumping, bow draw and release, AI combat, results, and replay. It reports pass or failure to the log and exits automatically.

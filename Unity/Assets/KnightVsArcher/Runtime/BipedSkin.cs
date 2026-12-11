@@ -237,7 +237,7 @@ namespace KnightVsArcher
             Transform figure=Root.parent;
             pelvis.position=figure.TransformPoint(bindPelvis+Vector3.up*gait.Pelvis);
             Add(figure,pelvis,new Vector3(0,-gait.Twist*.47f,gait.Direction.x*gait.Motion*-4));
-            float twist=0,drive=0;
+            float twist=0,drive=0,bank=-gait.Direction.x*gait.Motion*(3+gait.Run*5);
             if(f.Attack is Technique move){
                 Strike strike=DuelRules.Move(f.Side,move);
                 float t=f.AttackTime;
@@ -245,12 +245,14 @@ namespace KnightVsArcher
                 float swing=Mathf.SmoothStep(0,1,(t-strike.Wind)/strike.Active);
                 float weight=wind*(1-Mathf.SmoothStep(0,1,(t-strike.Wind-strike.Active)/strike.Recovery));
                 twist=Mathf.Lerp(strike.StartAngle,strike.EndAngle,swing)*.27f*weight;
-                drive=Mathf.Lerp(-5,strike.Poke?13:9,swing)*weight;
+                drive=(move==Technique.Rising?Mathf.Lerp(14,-4,swing):
+                    Mathf.Lerp(-6,strike.Poke?14:move==Technique.Vertical?17:9,swing))*weight;
+                bank+=Mathf.Lerp(strike.StartAngle,strike.EndAngle,swing)*.094f*weight;
             }
             float breath=Mathf.Sin(clock*2.1f+(int)f.Side)*1.25f*(1-gait.Motion);
             float recoil=Mathf.Sin(Mathf.Clamp01(f.Recoil/.26f)*Mathf.PI);
             Add(figure,spine,new Vector3(gait.Lean*.37f+drive*.45f,gait.Twist*.53f+twist*.39f,0));
-            Add(figure,chest,new Vector3(gait.Lean*.59f+drive*.55f+breath-recoil*9,gait.Twist*.48f+twist*.61f+f.GuardBlend*8,-recoil*6));
+            Add(figure,chest,new Vector3(gait.Lean*.59f+drive*.55f+breath-recoil*9,gait.Twist*.48f+twist*.61f+f.GuardBlend*8,bank-recoil*6));
             Add(figure,head,new Vector3(-gait.Lean*.76f-drive*.56f-breath-recoil*4,-gait.Twist*.31f-twist*.7f,0));
             Add(figure,plume,new Vector3(Mathf.Sin(gait.Phase*2+.4f)*gait.Motion*5,Mathf.Sin(clock*3)*2,0));
             for(int i=0;i<4&&knightRig;i++)

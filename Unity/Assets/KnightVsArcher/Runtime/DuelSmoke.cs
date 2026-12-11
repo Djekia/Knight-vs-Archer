@@ -127,6 +127,38 @@ namespace KnightVsArcher
             yield return new WaitForSeconds(.56f);
             if(!Check(!k.Attack.HasValue,"The queued strike fires only once"))yield break;
 
+            foreach(int sign in new[]{-1,1}){
+                g.StartDuel(Side.Knight,true);
+                k=g.Left;a=g.Right;
+                a.Body.position=a.transform.position=k.Position+Vector3.forward*1.38f;
+                float farthest=0;
+                for(int tick=0;tick<124;tick++){
+                    float yaw=DuelRules.Yaw(a.Position-k.Position);
+                    g.TestLeft=new Intent{Yaw=yaw,Move=DuelRules.Axis(yaw+sign*90),Orbit=true,Sprint=true,
+                        Strike=tick==75?Technique.Horizontal:null};
+                    yield return new WaitForFixedUpdate();
+                    if(tick<75)farthest=Mathf.Max(farthest,g.Range);
+                }
+                if(!Check(k.Stats.Hits==1&&farthest<1.6f&&g.Contact=="HIT   "+k.Stats.Damage,
+                    $"Physical sprint orbit {sign}, peak range {farthest}, hits {k.Stats.Hits}, cue {g.Contact}"))yield break;
+            }
+            foreach(Side side in new[]{Side.Knight,Side.Mercenary,Side.Archer}){
+                g.Settings.opponent=OpponentChoice.Default;
+                g.StartDuel(side,true);
+                foreach(int sign in new[]{-1,1})foreach(Line line in System.Enum.GetValues(typeof(Line))){
+                    if(!Orbit(g,side,line,sign,1.21f,null))yield break;
+                }
+                if(!Orbit(g,side,Line.Left,1,3.6f,null))yield break;
+                yield return null;
+            }
+            g.Settings.opponent=OpponentChoice.Mercenary;
+            g.StartDuel(Side.Knight,true);
+            if(!Orbit(g,Side.Knight,Line.Right,-1,1.32f,Line.Right))yield break;
+            if(!Orbit(g,Side.Knight,Line.Right,-1,1.32f,Line.Down))yield break;
+            g.Left.Energy=5;
+            g.Left.Simulate(new Intent{Sprint=true,Move=Vector3.forward},.01f,g);
+            if(!Check(g.Left.Exhausted&&!g.Left.Sprint,"Exhaustion prevents sprint cycling"))yield break;
+            g.Settings.opponent=OpponentChoice.Default;
             g.Settings.distance=15;g.Settings.seconds=4;
             g.StartDuel(Side.Spectator);
             yield return new WaitForSecondsRealtime(4.75f);
@@ -201,6 +233,28 @@ namespace KnightVsArcher
 
             Debug.Log("KVA native smoke: PASS");
             Application.Quit(0);
+        }
+        // Drive a known circular trajectory at 100 Hz through the actual combat solver.
+        private static bool Orbit(DuelGame g,Side side,Line line,int sign,float radius,Line? guard)
+        {
+            Fighter unit=g.Controlled,target=unit==g.Left?g.Right:g.Left;
+            unit.Bow=false;unit.Yaw=0;unit.Attack=null;unit.Energy=unit.MaxEnergy;
+            unit.Riposte=unit.Stagger=target.Stagger=0;
+            target.Energy=target.MaxEnergy;target.Health=target.MaxHealth;
+            int before=unit.Stats.Hits;
+            for(int tick=0;tick<68;tick++){
+                float yaw=sign*tick*1.32f;
+                unit.Body.position=unit.transform.position=-DuelRules.Axis(yaw)*radius+Vector3.up*.01f;
+                target.Body.position=target.transform.position=Vector3.up*.01f;
+                var attack=new Intent{Yaw=yaw,Strike=tick==0?DuelRules.Cut(line):null};
+                var defend=new Intent{Yaw=yaw+180,Guard=guard.HasValue,GuardLine=guard??Line.Left};
+                g.TestLeft=unit==g.Left?attack:defend;g.TestRight=unit==g.Left?defend:attack;
+                g.StepRound(.01f);
+            }
+            bool damaged=unit.Stats.Hits==before+1&&target.Health<target.MaxHealth;
+            bool valid=radius>3?unit.Stats.Hits==before&&!unit.AttackSpent:
+                guard==line?target.Riposte>0&&unit.Stats.Hits==before:damaged;
+            return Check(valid,$"Orbit {side} {line} sign {sign} radius {radius} guard {guard} hits {unit.Stats.Hits-before}");
         }
         private static bool Check(bool passed,string name)
         {

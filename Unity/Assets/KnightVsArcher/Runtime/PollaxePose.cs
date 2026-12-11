@@ -26,6 +26,8 @@ namespace KnightVsArcher
             idle+=facing*Mathf.Sin(f.StepCycle)*moving*.032f*(1-brace);
             var idleAxis=(-right*Mathf.Lerp(.61f,.90f,brace)+facing*Mathf.Lerp(.24f,.16f,brace)+
                           Vector3.up*Mathf.Lerp(.79f-moving*.31f,.34f,brace)).normalized;
+            idle+=brace*(f.GuardLine switch {Line.Up=>Vector3.up*.21f,Line.Down=>Vector3.down*.22f,
+                Line.Right=>right*.16f,_=>-right*.10f});
             var idleRoll=Vector3.Lerp(facing,Vector3.up,brace);
             if(!(f.Attack is Technique style))return new PollaxePose(idle,idleAxis,idleRoll);
             Strike attack=DuelRules.Move(f.Side,style);
@@ -51,10 +53,10 @@ namespace KnightVsArcher
             if(style==Technique.Bash){
                 near=Grip-Axis*.54f;far=Grip-Axis*ButtLength;
             } else if(style is Technique.Thrust or Technique.Counter){
-                near=Grip+Axis*.84f;far=Grip+Axis*SpikeLength;
+                near=Grip+Axis*.42f;far=Grip+Axis*SpikeLength;
             } else {
                 var edge=Rotation*Vector3.right*.096f;
-                near=Grip+Axis*.68f+edge;
+                near=Grip+Axis*.36f+edge;
                 far=Grip+Axis*1.020f+edge;
             }
         }

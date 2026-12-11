@@ -42,6 +42,16 @@ namespace KnightVsArcher
                 ScreenCapture.CaptureScreenshot(Path.Combine(temp,"kva-native-"+venue+".png"));
                 yield return new WaitForSecondsRealtime(.4f);
             }
+            game.Settings.venue=Venue.CastleCourtyard;
+            game.Settings.firstPerson=false;
+            game.StartDuel(Side.Knight,true);
+            yield return new WaitForSecondsRealtime(1.1f);
+            ScreenCapture.CaptureScreenshot(Path.Combine(temp,"kva-native-lock.png"));
+            yield return new WaitForSecondsRealtime(.45f);
+            game.Right.Body.position=game.Left.Position+Vector3.forward*1.18f;
+            yield return new WaitForSecondsRealtime(.6f);
+            ScreenCapture.CaptureScreenshot(Path.Combine(temp,"kva-native-close.png"));
+            yield return new WaitForSecondsRealtime(.35f);
             Debug.Log("KVA rendered gallery. Graphics device: "+SystemInfo.graphicsDeviceName);
             Application.Quit(0);
         }

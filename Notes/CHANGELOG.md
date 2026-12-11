@@ -4,6 +4,13 @@ tags: [knight-vs-archer, changelog]
 
 # Knight vs Archer changelog
 
+## 1.5.0 – 2026-12-12
+
+- Fixed lost motion between melee samples. Sweeps now include both endpoints and account for movement by both fighters. Turning follows the target during wind-up and slows during the active swing.
+- Added four attack and guard directions, a direction indicator, directional AI defense and contact feedback. Adjusted stamina recovery, exhaustion, full bow draw cost and attack damage.
+- Reworked locked strafing, close camera framing and wall clearance. Player cameras disable motion blur. Graphics presets use full resolution.
+- Updated foot placement, gait timing, jump poses, stance changes and torso movement during attacks.
+
 ## 1.4.0 – 2026-12-12
 
 - Choose a fighter, battleground and rival from a candlelit armory. The selected fighter appears alone on the dais.

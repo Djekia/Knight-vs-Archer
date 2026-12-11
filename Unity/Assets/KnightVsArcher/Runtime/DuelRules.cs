@@ -9,11 +9,12 @@ namespace KnightVsArcher
     public enum Venue { CastleCourtyard, PinewoodClearing, TournamentGrounds, AshenRuins }
     public enum Difficulty { Easy, Normal, Hard, Expert }
     public enum ViewMode { ThirdPerson, FirstPerson, Cinematic, Free, Arrow }
-    public enum Technique { Horizontal, Vertical, Diagonal, Thrust, Heavy, Quick, Running, Counter, Bash }
+    public enum Technique { Horizontal, Vertical, Diagonal, Thrust, Heavy, Quick, Running, Counter, Bash, Reverse, Rising }
+    public enum Line { Left, Up, Right, Down }
     public enum Region { Head, Torso, Arm, Leg, Shield }
     public enum Weather { Sunny, Cloudy, Rain, Fog }
     public enum Daylight { Day, Dusk, Night }
-    public enum Button { Forward, Back, Left, Right, Sprint, Dodge, Attack, Guard, Vertical, Diagonal, Thrust, Heavy, Quick, Bash, Switch, Camera, Slow, Pause, Reset, Target, Arrow, Rise, Descend, Jump, CancelDraw }
+    public enum Button { Forward, Back, Left, Right, Sprint, Dodge, Attack, Guard, Vertical, Diagonal, Thrust, Heavy, Quick, Bash, Switch, Camera, Slow, Pause, Reset, Target, Arrow, Rise, Descend, Jump, CancelDraw, LineLeft, LineUp, LineRight, LineDown }
 
     [Serializable]
     public class DuelSettings
@@ -35,18 +36,16 @@ namespace KnightVsArcher
         public KeyCode[] bindings=StandardKeys();
         public static KeyCode[] StandardKeys() => new[] { KeyCode.W,KeyCode.S,KeyCode.A,KeyCode.D,KeyCode.LeftShift,KeyCode.LeftControl,KeyCode.Mouse0,KeyCode.Mouse1,
             KeyCode.Alpha1,KeyCode.Alpha2,KeyCode.Alpha3,KeyCode.Alpha4,KeyCode.Alpha5,KeyCode.F,KeyCode.Q,KeyCode.C,KeyCode.V,KeyCode.Escape,KeyCode.R,KeyCode.T,KeyCode.X,KeyCode.E,KeyCode.Z,
-            KeyCode.Space,KeyCode.G };
+            KeyCode.Space,KeyCode.G,KeyCode.LeftArrow,KeyCode.UpArrow,KeyCode.RightArrow,KeyCode.DownArrow };
         public static KeyCode[] MigrateKeys(KeyCode[] saved)
         {
             var defaults=StandardKeys();
             if(saved==null||saved.Length>=defaults.Length)return saved?.Length==defaults.Length?saved:defaults;
             Array.Copy(saved,defaults,saved.Length);
-            if(defaults[(int)Button.Dodge]==KeyCode.Space)defaults[(int)Button.Dodge]=KeyCode.LeftControl;
-            foreach(Button added in new[]{Button.Jump,Button.CancelDraw})
-                for(int i=0;i<saved.Length;i++)if(defaults[i]==defaults[(int)added]){
-                    defaults[(int)added]=Array.Find(new[]{KeyCode.LeftAlt,KeyCode.RightControl,KeyCode.H,KeyCode.J},k=>Array.IndexOf(defaults,k)<0);
-                    break;
-                }
+            if(saved.Length<=(int)Button.Jump&&defaults[(int)Button.Dodge]==KeyCode.Space)defaults[(int)Button.Dodge]=KeyCode.LeftControl;
+            for(int i=saved.Length;i<defaults.Length;i++)
+                if(Array.IndexOf(defaults,defaults[i],0,i)>=0)
+                    defaults[i]=Array.Find(new[]{KeyCode.LeftAlt,KeyCode.RightControl,KeyCode.H,KeyCode.J,KeyCode.K,KeyCode.L},k=>Array.IndexOf(defaults,k)<0);
             return defaults;
         }
         public static DuelSettings Read()
@@ -75,27 +74,40 @@ namespace KnightVsArcher
 
     public static class DuelRules
     {
+        public static Line Direction(Technique t)=>t switch {
+            Technique.Vertical or Technique.Heavy=>Line.Up,
+            Technique.Reverse or Technique.Quick=>Line.Right,
+            Technique.Rising or Technique.Thrust or Technique.Counter or Technique.Bash=>Line.Down,
+            _=>Line.Left
+        };
+        public static Technique Cut(Line line)=>line switch {
+            Line.Up=>Technique.Vertical,Line.Right=>Technique.Reverse,Line.Down=>Technique.Rising,_=>Technique.Horizontal
+        };
         public static readonly Strike[] Moves={
-            new("Horizontal slash",32,13,.25f,.19f,.32f,1.79f,-86,81,1.40f,1.34f),
+            new("Horizontal slash",30,14,.25f,.19f,.32f,1.79f,-86,81,1.40f,1.34f),
             new("Vertical slash",40,16,.32f,.18f,.37f,1.79f,-8,7,2.42f,.55f),
             new("Diagonal slash",35,14,.26f,.18f,.33f,1.81f,-63,51,2.12f,.73f),
             new("Thrust",28,11,.22f,.18f,.28f,2.13f,0,0,1.49f,1.48f,true),
-            new("Heavy cut",54,27,.46f,.24f,.51f,1.88f,93,-67,2.16f,.74f),
-            new("Quick cut",21,8,.13f,.16f,.22f,1.57f,63,-37,1.25f,1.41f),
-            new("Running cut",44,22,.24f,.20f,.43f,2.0f,-74,63,1.69f,1.24f),
-            new("Riposte",42,10,.12f,.18f,.27f,2.01f,-8,9,1.50f,1.62f,true),
+            new("Heavy cut",48,29,.46f,.24f,.51f,1.88f,93,-67,2.16f,.74f),
+            new("Quick cut",19,10,.13f,.16f,.22f,1.57f,63,-37,1.25f,1.41f),
+            new("Running cut",39,24,.24f,.20f,.43f,2.0f,-74,63,1.69f,1.24f),
+            new("Riposte",36,11,.12f,.18f,.27f,2.01f,-8,9,1.50f,1.62f,true),
             new("Shield bash",16,20,.18f,.17f,.37f,1.34f,-10,10,1.27f,1.32f),
+            new("Right cut",30,14,.24f,.19f,.32f,1.79f,86,-81,1.40f,1.34f),
+            new("Rising cut",27,13,.23f,.18f,.34f,1.70f,15,-12,.46f,1.65f),
         };
         private static readonly Strike[] PollaxeMoves={
-            new("Pollaxe sweep",37,17,.31f,.22f,.40f,2.0f,-82,79,1.48f,1.26f),
+            new("Pollaxe sweep",35,17,.31f,.22f,.40f,2.0f,-82,79,1.48f,1.26f),
             new("Overhead chop",46,22,.385f,.22f,.49f,1.99f,-12,10,2.52f,.44f),
             new("Diagonal hew",40,19,.32f,.205f,.43f,2.01f,-65,62,2.17f,.72f),
             new("Spike thrust",33,14,.255f,.18f,.34f,2.44f,-3,4,1.49f,1.38f,true),
-            new("Heavy pollaxe blow",58,30,.50f,.23f,.57f,2.03f,65,-62,2.28f,.56f),
-            new("Short chop",23,11,.17f,.16f,.29f,1.72f,48,-46,1.40f,1.24f),
-            new("Charging hew",48,25,.30f,.22f,.47f,2.10f,-66,42,1.67f,1.22f),
-            new("Pollaxe riposte",44,14,.14f,.185f,.36f,2.36f,-13,7,1.48f,1.52f,true),
+            new("Heavy pollaxe blow",52,32,.50f,.23f,.57f,2.03f,65,-62,2.28f,.56f),
+            new("Short chop",21,12,.17f,.16f,.29f,1.72f,48,-46,1.40f,1.24f),
+            new("Charging hew",43,27,.30f,.22f,.47f,2.10f,-66,42,1.67f,1.22f),
+            new("Pollaxe riposte",39,13,.14f,.185f,.36f,2.36f,-13,7,1.48f,1.52f,true),
             new("Butt strike",23,15,.185f,.15f,.28f,1.33f,-12,15,1.30f,1.20f,true),
+            new("Right sweep",35,17,.30f,.22f,.40f,2.0f,82,-79,1.48f,1.26f),
+            new("Rising hew",31,16,.275f,.21f,.38f,1.88f,15,-12,.48f,1.74f),
         };
         public static Strike Move(Side side,Technique technique)=>(side==Side.Mercenary?PollaxeMoves:Moves)[(int)technique];
         public static Side GetRival(Side role,OpponentChoice option)
@@ -134,8 +146,9 @@ namespace KnightVsArcher
     {
         public Vector3 Move, Aim;
         public float Yaw;
-        public bool Sprint, Guard, Dodge, Draw, Release, Swap, Jump, AimHeld, CancelDraw;
+        public bool Orbit, Sprint, Guard, Dodge, Draw, Release, Swap, Jump, AimHeld, CancelDraw;
         public Technique? Strike;
+        public Line GuardLine;
     }
     public struct RoundStats
     {
