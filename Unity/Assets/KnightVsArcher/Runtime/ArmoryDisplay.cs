@@ -10,6 +10,7 @@ namespace KnightVsArcher
     {
         private readonly Transform root;
         private readonly Camera camera;
+        private readonly DuelSettings rules;
         private readonly Fighter knight, archer, mercenary;
         private readonly Light hearth;
         private readonly Material[] masonry;
@@ -20,7 +21,7 @@ namespace KnightVsArcher
 
         public ArmoryDisplay(Transform owner,Camera camera,DuelSettings settings)
         {
-            this.camera=camera;
+            this.camera=camera;rules=settings;
             root=Group("The armory • menu scene",owner);
             stone=Material("Dark chancel slate",Hex(0x4d4a43),0,.25f);
             timber=Material("Blackened oak",Hex(0x49362b),0,.37f);
@@ -37,13 +38,14 @@ namespace KnightVsArcher
             plinth=Lathe("Carved ring",new (float,float)[]{(.92f,-.06f),(1.0f,-.04f),(.995f,-.022f),(.95f,0),(.92f,.017f),(0,.019f)},1,40);
             BuildRoom();
 
-            knight=DisplayFighter("Gothic knight",Side.Knight,new Vector3(.73f,.022f,.37f),167,settings);
-            mercenary=DisplayFighter("Mercenary",Side.Mercenary,new Vector3(1.44f,.021f,-.08f),193,settings);
-            archer=DisplayFighter("Woodland archer",Side.Archer,new Vector3(2.18f,.021f,.89f),211,settings);
+            var stage=new Vector3(1.5f,.021f,0);
+            knight=DisplayFighter("Gothic knight",Side.Knight,stage,162,settings);
+            mercenary=DisplayFighter("Mercenary",Side.Mercenary,stage,181,settings);
+            archer=DisplayFighter("Woodland archer",Side.Archer,stage,201,settings);
             hearth=LightAt("Lantern throw",new Vector3(2.70f,1.48f,1.41f),Quaternion.identity,Hex(0xffa55f),1.15f,LightType.Point);
             hearth.range=3.8f;
-            LightAt("Upper window",new Vector3(-1,2.6f,-3),Quaternion.Euler(37,-24,0),Hex(0xd8e6ff),.71f,LightType.Directional).shadows=LightShadows.Soft;
-            var rim=LightAt("Gilded edge",new Vector3(2.96f,3.03f,1.72f),Quaternion.LookRotation(new Vector3(-1.23f,-1.07f,-1.46f)),Hex(0xffd8bd),2.56f,LightType.Spot);
+            LightAt("Upper window",new Vector3(-1,2.6f,-3),Quaternion.Euler(33,32,0),Hex(0xc4d9ff),.57f,LightType.Directional).shadows=LightShadows.Soft;
+            var rim=LightAt("Gilded edge",new Vector3(2.96f,3.03f,1.72f),Quaternion.LookRotation(new Vector3(-1.23f,-1.07f,-1.46f)),Hex(0xffd8bd),4.4f,LightType.Spot);
             rim.range=6;rim.spotAngle=77;
         }
 
@@ -51,25 +53,37 @@ namespace KnightVsArcher
         {
             root.gameObject.SetActive(true);
             RenderSettings.fog=false;RenderSettings.skybox=null;RenderSettings.ambientMode=AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor=Hex(0xa1a5ae);
-            RenderSettings.ambientEquatorColor=Hex(0x6f6f71);
-            RenderSettings.ambientGroundColor=Hex(0x494345);
+            RenderSettings.ambientSkyColor=Hex(0x788aa1);
+            RenderSettings.ambientEquatorColor=Hex(0x534c4d);
+            RenderSettings.ambientGroundColor=Hex(0x271d1a);
             RenderSettings.ambientIntensity=1;
             camera.cullingMask=-1;camera.clearFlags=CameraClearFlags.SolidColor;
-            camera.backgroundColor=Hex(0x22252c);camera.fieldOfView=39;
-            camera.transform.SetPositionAndRotation(new Vector3(.11f,1.49f,-4.22f),Quaternion.LookRotation(new Vector3(0,-.24f,4.28f)));
+            camera.backgroundColor=Hex(0x22252c);camera.fieldOfView=34;
+            QualitySettings.antiAliasing=rules.antialias?4:0;
+            Frame();
             camera.allowHDR=true;
         }
         public void Hide()=>root.gameObject.SetActive(false);
+        private void Frame()
+        {
+            float offset=Mathf.Clamp(.51f*camera.aspect,.82f,1.45f);
+            camera.transform.SetPositionAndRotation(new Vector3(1.5f-offset,1.22f,-4.34f),
+                Quaternion.LookRotation(new Vector3(0,-.13f,4.34f)));
+        }
         public void Tick(float time)
         {
+            Frame();
             hearth.intensity=1.15f+Mathf.Sin(time*7.8f)*.11f+Mathf.Cos(time*16.7f)*.052f;
             knight.GuardBlend=.18f+Mathf.Sin(time*1.3f)*.025f;
             archer.AimBlend=.13f+Mathf.Sin(time*.81f)*.019f;
             archer.Aim=(archer.Facing+Vector3.down*.45f).normalized;
-            knight.Model.Pose(knight,false,time);
-            mercenary.Model.Pose(mercenary,false,time+.32f);
-            archer.Model.Pose(archer,false,time+.63f);
+            Fighter hero=rules.role==Side.Archer?archer:rules.role==Side.Mercenary?mercenary:knight;
+            knight.gameObject.SetActive(hero==knight);
+            archer.gameObject.SetActive(hero==archer);
+            mercenary.gameObject.SetActive(hero==mercenary);
+            hero.Yaw=(hero==archer?187:hero==knight?178:191)+Mathf.Sin(time*.54f)*6;
+            hero.transform.rotation=Quaternion.Euler(0,hero.Yaw,0);
+            hero.Model.Pose(hero,false,time);
         }
 
         private Fighter DisplayFighter(string name,Side side,Vector3 p,float yaw,DuelSettings s)
@@ -143,8 +157,14 @@ namespace KnightVsArcher
             Box(iron,new Vector3(2.70f,1.19f,1.52f),new Vector3(.105f,.44f,.10f),0,-7);
             Box(brass,new Vector3(2.70f,1.40f,1.50f),new Vector3(.218f,.084f,.19f));
             Box(flame,new Vector3(2.70f,1.48f,1.49f),new Vector3(.08f,.14f,.086f),28,-6);
-            Add(plinth,stone,new Vector3(.98f,-.013f,0),new Vector3(.65f,1,.63f));
-            Add(plinth,stone,new Vector3(1.98f,-.014f,.59f),new Vector3(.48f,1,.49f));
+            Add(plinth,brass,new Vector3(1.5f,-.008f,0),new Vector3(.94f,1,.94f));
+            Add(plinth,stone,new Vector3(1.5f,.002f,0),new Vector3(.9f,1,.9f));
+            for(int i=0;i<6;i++){
+                float x=.17f+i*.093f,h=.14f+(i*13%7)*.036f;
+                Box(brass,new Vector3(x,h*.5f,1.5f),new Vector3(.062f,h,.062f));
+                Box(flame,new Vector3(x,h+.036f,1.5f),new Vector3(.021f,.067f,.021f),25,i-3);
+            }
+            LightAt("Votive candles",new Vector3(.44f,.47f,1.32f),Quaternion.identity,Hex(0xff973b),2.7f,LightType.Point).range=2.25f;
             foreach(var entry in geometry){
                 var mesh=new Mesh{name=entry.Key.name+" • armory",indexFormat=IndexFormat.UInt32};
                 mesh.CombineMeshes(entry.Value.ToArray(),true,true);Skin(entry.Key.name,root,mesh,entry.Key);

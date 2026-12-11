@@ -53,8 +53,11 @@ namespace KnightVsArcher
             if(Venue==Venue.CastleCourtyard||Venue==Venue.AshenRuins)
                 foreach(int x in new[]{-1,1})foreach(int z in new[]{-1,1})Tower(x*Limit,z*Limit,Venue==Venue.AshenRuins);
             Forestry();
+            Ridgeline();
             Scatter();
             if(Venue==Venue.TournamentGrounds||Venue==Venue.AshenRuins)Wagons();
+            if(Venue==Venue.CastleCourtyard||Venue==Venue.TournamentGrounds)Lists();
+            FlankCover();
             FinishBatches();
             if(rules.weather==Weather.Rain||Venue==Venue.AshenRuins) Air(rules);
         }
@@ -115,11 +118,11 @@ namespace KnightVsArcher
         private void AddGround(DuelSettings rules)
         {
             bool paving=Venue==Venue.CastleCourtyard;
-            stoneFloor=Own("Arena floor",paving?0x777673u:wooded?0x706752u:Venue==Venue.AshenRuins?0x665b53u:0xb99a6bu,
+            stoneFloor=Own("Arena floor",paving?0x8c8577u:wooded?0x706752u:Venue==Venue.AshenRuins?0x665b53u:0xb99a6bu,
                 rules.weather==Weather.Rain?.51f:.2f);
             var texture=FloorTexture(paving,new[]{64,96,192,256}[Mathf.Clamp(rules.textureQuality,0,3)]);
             stoneFloor.mainTexture=texture;
-            stoneFloor.mainTextureScale=new Vector2(paving?39:33,paving?39:33);
+            stoneFloor.mainTextureScale=new Vector2(paving?39:12,paving?39:12);
             var ground=Group("Ground contact",Root,new Vector3(0,-.15f,0));
             var collider=ground.gameObject.AddComponent<BoxCollider>();collider.size=new Vector3(Limit*5,.3f,Limit*5);
             Put(cube,stoneFloor,new Vector3(0,-.16f,0),new Vector3(Limit*5,.3f,Limit*5));
@@ -135,13 +138,20 @@ namespace KnightVsArcher
         {
             var t=new Texture2D(n,n,TextureFormat.RGB24,true){name=paving?"Hand-cut sett paving":"Weathered arena earth"};
             var colors=new Color32[n*n];
+            // Blend the four corners of a noise patch for a seamless terrain tile.
+            float Noise(float u,float v,float f){
+                float x=u*f+42,y=v*f+41;
+                float a=Mathf.Lerp(Mathf.PerlinNoise(x,y),Mathf.PerlinNoise(x-f,y),u);
+                float b=Mathf.Lerp(Mathf.PerlinNoise(x,y-f),Mathf.PerlinNoise(x-f,y-f),u);
+                return Mathf.Lerp(a,b,v)-.5f;
+            }
             for(int y=0;y<n;y++)for(int x=0;x<n;x++){
                 float u=x/(float)n,v=y/(float)n;
-                float py=v*3,px=u*3+(int)py%2*.5f;
+                float py=v*4,px=u*3+(int)py%2*.5f;
                 float a=px-Mathf.Floor(px),b=py-Mathf.Floor(py);
                 float seam=Mathf.Min(a,1-a,b,1-b);
                 float broad=Mathf.Sin(u*18+Mathf.Sin(v*31)*2)+Mathf.Cos(v*22)-Mathf.Sin(u*51+v*38)*.4f;
-                int floor=paving?seam<.027f?82:seam<.052f?135:183+(int)(broad*12):157+(int)(broad*18);
+                int floor=paving?seam<.019f?119:seam<.035f?146:177+(int)(broad*12):164+(int)(Noise(u,v,5)*83+Noise(u,v,22)*46);
                 byte value=(byte)Mathf.Clamp(floor+Ran(-21,21),48,247);
                 colors[x+y*n]=new Color32(value,(byte)Mathf.Max(0,value-2),(byte)Mathf.Max(0,value-6),255);
             }
@@ -159,6 +169,85 @@ namespace KnightVsArcher
             t.SetPixels32(p);t.Apply();textures.Add(t);return t;
         }
 
+        // Concentric stone bands give the centre court a visible distance scale.
+        private void Lists()
+        {
+            var slate=Own("Blue slate",0x343d47,.25f);
+            var chalk=Own("Limestone inlay",0xc8b58a,.26f);
+            var red=Own("Terracotta",0x893e30,.14f);
+            void Band(float radius,float width,Material mat,int count=128){
+                for(int i=0;i<count;i++){
+                    float angle=i*360f/count;
+                    Put(cube,mat,DuelRules.Axis(angle)*radius+Vector3.down*.008f,
+                        new Vector3(2*Mathf.PI*radius/count*.996f,.021f,width),angle);
+                }
+            }
+            Band(1.1f,.11f,chalk,64);Band(1.24f,.14f,slate,64);
+            Band(4.76f,.08f,chalk);Band(4.98f,.33f,red);Band(5.2f,.08f,chalk);
+            Band(8.8f,.18f,slate,192);Band(8.96f,.09f,chalk,192);
+            for(int i=0;i<48;i++){
+                float angle=i*7.5f;
+                Put(cube,i%3==0?chalk:slate,DuelRules.Axis(angle)*4.98f,
+                    new Vector3(.18f,.028f,.18f),angle+45);
+            }
+            for(int i=0;i<8;i++){
+                float angle=i*45;
+                float span=i%2==0?3.06f:1.89f;
+                for(int j=0;j<20;j++){
+                    float k=(j+.5f)/20;
+                    Put(cube,i%2==0?slate:red,DuelRules.Axis(angle)*(1.44f+k*span),
+                        new Vector3(.48f*(1-k),.024f,span/20),angle);
+                }
+                Put(cube,chalk,DuelRules.Axis(angle)*.53f,new Vector3(.105f,.023f,.84f),angle);
+            }
+            // Timber viewing galleries rise beyond the two long sides.
+            foreach(int side in new[]{1,3}){
+                float y=Venue==Venue.CastleCourtyard?5.5f:1.9f;
+                void Beam(Material m,float x,float h,float depth,float w,float height,float d,float roll=0,float pitch=0)
+                    =>Put(cube,m,Site(side,x,y+h,Limit+depth),new Vector3(w,height,d),side*90,pitch,roll);
+                Beam(timber,0,0,1.6f,18,.35f,3.7f);
+                Beam(timber,0,2.94f,1.7f,18,.32f,4);
+                Beam(slate,0,3.66f,.57f,19,.23f,3.14f,0,-29);
+                Beam(slate,0,3.66f,3.2f,19,.23f,3.14f,0,29);
+                Beam(trim,0,3,-.79f,19,.1f,.14f);
+                for(int i=-4;i<=4;i++){
+                    float x=i*2.15f;
+                    Beam(timber,x,1.46f,.12f,.21f,3,.26f);
+                    Beam(timber,x,1.5f,3.04f,.22f,3,.24f);
+                    if(i==4)break;
+                    Beam(timber,x+1.08f,.95f,.1f,2.15f,.13f,.19f);
+                    Beam(i%2==0?cloth:slate,x+1.08f,.19f,-.19f,1.92f,1.54f,.05f);
+                    Beam(trim,x+1.08f,-.44f,-.23f,1.91f,.07f,.04f);
+                    Beam(trim,x+1.08f,.25f,-.24f,.39f,.39f,.06f,45);
+                    foreach(int sign in new[]{-1,1})Beam(timber,x+1.08f+sign*.72f,2.48f,.13f,.13f,1.11f,.16f,sign*-45);
+                }
+            }
+        }
+
+        private void FlankCover()
+        {
+            foreach(int sx in new[]{-1,1})foreach(int sz in new[]{-1,1}){
+                Vector3 p=new(sx*9,0,sz*6);
+                bool wood=wooded||Venue==Venue.TournamentGrounds;
+                ColliderBox("Flank cover",p+Vector3.up*.78f,new Vector3(1.84f,1.56f,1.52f));
+                if(wood){
+                    for(int row=0;row<8;row++)
+                        Put(cube,timber,p+Vector3.up*(.1f+row*.195f),new Vector3(1.84f,.181f,1.52f));
+                    foreach(int side in new[]{-1,1})
+                        Put(cube,iron,p+new Vector3(side*.68f,.78f,0),new Vector3(.091f,1.59f,1.55f));
+                }else{
+                    for(int row=0;row<4;row++)for(int i=0;i<2;i++)
+                        Put(cube,stones[(i+row*2)%7],p+new Vector3(i*.91f-.455f,.17f+row*.34f,0),
+                            new Vector3(.896f,.333f,1.49f),row%2==0?1:-1);
+                    Put(cube,stones[2],p+Vector3.up*1.46f,new Vector3(1.92f,.2f,1.6f));
+                    foreach(int sign in new[]{-1,1}){
+                        Put(cube,cloth,p+new Vector3(0,.95f,sign*.78f),new Vector3(.68f,.89f,.04f));
+                        Put(cube,trim,p+new Vector3(0,.97f,sign*.81f),new Vector3(.23f,.23f,.04f),0,0,45);
+                    }
+                }
+            }
+        }
+
         private void Wall(int side,bool ruined)
         {
             float yaw=side*90;
@@ -167,7 +256,10 @@ namespace KnightVsArcher
             for(int row=0;row<max;row++)for(int col=-19;col<=19;col++){
                 float x=(col+row%2*.5f)*Limit/18.8f;
                 if(!ruined&&(side==0||side==2)&&Mathf.Abs(x)<(row<6?2.06f:row==6?1.17f:row==7?.46f:0))continue;
-                if(ruined&&row>0&&Ran()<row*.15f)continue;
+                if(ruined){
+                    int courses=1+Mathf.FloorToInt(6*Mathf.PerlinNoise(35+col*.38f,side*4.3f));
+                    if(row>=courses&&Mathf.Abs(x)>4)continue;
+                }
                 Put(cube,stones[random.Next(stones.Length)],Site(side,x,.245f+row*.505f,Limit+.38f+Ran(-.046f,.063f)),
                     new Vector3(Limit/18.8f-.022f,.476f+Ran(-.014f,.014f),.78f+Ran(.07f,.23f)),yaw,Ran(-1.2f,1.2f),Ran(-1.5f,1.5f));
             }
@@ -244,17 +336,30 @@ namespace KnightVsArcher
                 new Vector2(0,-height*.52f),new Vector2(-.43f,-height*.28f)};
             Skin("Draped heraldry",t,NewMesh(Plate("Flag canvas",outline,.033f)),cloth);
             Shape("Flag bar",t,PrimitiveType.Cube,trim,new Vector3(0,height*.51f,.012f),new Vector3(1.02f,.048f,.057f));
-            Shape("Standard upright",t,PrimitiveType.Cube,timber,new Vector3(0,height*.48f,-.07f),new Vector3(.055f,height*1.4f,.07f));
+            Shape("Standard upright",t,PrimitiveType.Cube,timber,new Vector3(0,(height*.55f-y)*.5f,-.07f),new Vector3(.055f,y+height*.55f,.07f));
             Shape("Heraldry vertical",t,PrimitiveType.Cube,trim,new Vector3(0,.08f,.041f),new Vector3(.045f,height*.37f,.015f));
             Shape("Heraldry horizontal",t,PrimitiveType.Cube,trim,new Vector3(0,.08f,.041f),new Vector3(.41f,.042f,.015f));
             for(int i=-1;i<=1;i+=2)
                 Shape("Heraldry blade",t,PrimitiveType.Cube,trim,new Vector3(0,.08f,.043f),new Vector3(.31f,.022f,.015f)).localEulerAngles=new Vector3(0,0,i*46);
         }
+        private void Ridgeline()
+        {
+            var mountain=NewMesh(Lathe("Crags",new (float,float)[]{(1,0),(.72f,.32f),(.36f,.64f),(.19f,.86f),(.02f,1)},.79f,8));
+            var distant=Own("Distant peaks",0x59677a,.05f);
+            var near=Own("Foothills",wooded?0x344835u:0x474c45u,.06f);
+            for(int i=0;i<52;i++){
+                bool far=i%2==0;
+                float radius=far?88:60;
+                float h=far?Ran(17,38):Ran(7,16);
+                Vector3 p=DuelRules.Axis(i*360f/52)*radius-Vector3.up*2;
+                Put(mountain,far?distant:near,p,new Vector3(Ran(21,31),h,Ran(21,29)),Ran(0,360),Ran(-12,12),Ran(-10,10));
+            }
+        }
         private void Forestry()
         {
-            int count=wooded?175:102;
+            int count=wooded?325:154;
             for(int i=0;i<count;i++){
-                Vector3 p=Site(i%4,Ran(-Limit-15,Limit+15),0,Limit+Ran(wooded?.65f:2.4f,wooded?23:36));
+                Vector3 p=Site(i%4,Ran(-Limit-15,Limit+15),0,Limit+Ran(wooded?1.4f:Venue==Venue.TournamentGrounds?6:2.4f,wooded?23:36));
                 float h=Ran(5.1f,15.3f),w=Ran(.25f,.47f);
                 Put(log,timber,p+Vector3.up*h*.36f,new Vector3(w,h*.74f,w*.86f),Ran(0,360),Ran(-4,4));
                 for(int layer=0;layer<5;layer++){
@@ -269,6 +374,7 @@ namespace KnightVsArcher
             var blades=NewMesh(Plate("Grass tuft",new[]{new Vector2(-.18f,0),new Vector2(-.01f,.28f),new Vector2(.02f,.06f),new Vector2(.19f,.22f),new Vector2(.10f,0)},.004f));
             for(int i=0;i<(wooded?1100:570);i++){
                 var p=new Vector3(Ran(-Limit-8,Limit+8),.008f,Ran(-Limit-8,Limit+8));
+                if(Venue==Venue.CastleCourtyard&&p.magnitude<17)continue;
                 if(!wooded&&Mathf.Abs(p.x)<Limit*.76f&&Mathf.Abs(p.z)<Limit*.76f&&Ran()<.89f)continue;
                 if(wooded&&Mathf.Abs(p.x)<2.2f&&Ran()<.7f)continue;
                 float s=Ran(.33f,1.26f);

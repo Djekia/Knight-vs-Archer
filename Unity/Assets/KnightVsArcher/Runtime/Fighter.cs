@@ -32,6 +32,17 @@ namespace KnightVsArcher
         private Vector3 dodgeVector;
         private float restDelay, jumpBuffer, ledgeGrace;
         private bool suppressDraw;
+        private Technique? bufferedStrike;
+        private float bufferRemaining, guardAge;
+        public bool TimedGuard=>Guard&&guardAge<=.18f;
+        public void Deflect(Fighter attacker)
+        {
+            Riposte=.80f;
+            attacker.Stagger=Mathf.Max(attacker.Stagger,.38f);
+            attacker.Recoil=.24f;
+            attacker.Nudge(attacker.Position-Position,.87f);
+            guardAge=1;
+        }
         private readonly RaycastHit[] groundProbe=new RaycastHit[8];
         private Collider shieldCollider;
         private readonly List<Transform> upperHitboxes=new();
@@ -117,6 +128,14 @@ namespace KnightVsArcher
             if(canMove&&intent.Swap&&Side==Side.Archer&&!Attack.HasValue&&Swap==0) {
                 Bow=!Bow;CancelDraw();Nocking=false;Nock=0;Swap=.34f;Cooldown=Mathf.Max(Cooldown,.29f);match.Audio.Play("equip");
             }
+            // One press near the end of recovery queues one follow-up, never a chain.
+            bufferRemaining-=dt;
+            if(bufferRemaining<=0||Stagger>0||intent.Dodge||intent.Swap||Bow)bufferedStrike=null;
+            if(!Bow&&Attack is Technique current&&intent.Strike.HasValue&&
+                DuelRules.Move(Side,current).Duration-AttackTime<=.16f&&Stagger==0){
+                bufferedStrike=intent.Strike;bufferRemaining=.19f;
+            }
+            guardAge=intent.Guard?guardAge+dt:0;
             Guard=canMove&&!Attack.HasValue&&intent.Guard&&Energy>3&&(Side==Side.Knight?Shield>0:!Bow);
             if(canMove&&!Attack.HasValue&&Grounded&&intent.Dodge&&Spend(intent.Sprint?24:Side switch {Side.Knight=>19,Side.Mercenary=>17,_=>15})){
                 Roll=intent.Sprint;
@@ -149,7 +168,10 @@ namespace KnightVsArcher
                         }
                         CancelDraw();Nocking=false;Nock=0;
                     }
-                } else if(intent.Strike is Technique attempt&&(!Guard||attempt==Technique.Bash)) BeginStrike(attempt,match);
+                } else if((intent.Strike??bufferedStrike) is Technique attempt){
+                    bufferedStrike=null;
+                    if(!Guard||attempt==Technique.Bash||(Riposte>0&&attempt==Technique.Horizontal))BeginStrike(attempt);
+                }
             }
             if(Sprint) Spend(dt*(Side==Side.Knight?14.5f:13));
             if(restDelay==0&&!Guard&&!Drawing)
@@ -181,7 +203,7 @@ namespace KnightVsArcher
             return false;
         }
 
-        private void BeginStrike(Technique requested,DuelGame match)
+        private void BeginStrike(Technique requested)
         {
             if(requested==Technique.Bash&&Side!=Side.Mercenary&&(Side!=Side.Knight||Shield<=0))return;
             Technique technique=requested;
@@ -193,7 +215,6 @@ namespace KnightVsArcher
             if(!Spend(DuelRules.Move(Side,technique).Cost))return;
             Attack=technique;AttackTime=0;AttackYaw=Yaw;AttackSpent=false;Guard=false;Riposte=0;
             if(technique==Technique.Running)Nudge(Facing,2.4f);
-            match.Audio.Play("swing");
         }
 
         public void ShieldPose(out Vector3 center,out float yaw)
@@ -244,7 +265,7 @@ namespace KnightVsArcher
         {
             Shield=Mathf.Max(0,Shield-power);Energy=Mathf.Max(0,Energy-power*.89f);
             Riposte=.68f;restDelay=.69f;Recoil=.23f;
-            if(Shield==0||Energy<4){Guard=false;Stagger=.43f;}
+            if(Shield==0||Energy<4){Guard=false;Riposte=0;Stagger=.43f;}
             Nudge(Position-from,.45f);
         }
         public int Hurt(float amount,Vector3 from,float force,bool friendly)
@@ -252,7 +273,7 @@ namespace KnightVsArcher
             int dealt=Mathf.RoundToInt(Mathf.Min(Health,Mathf.Max(1,amount)));
             Health-=dealt;
             if(Health<=0&&friendly)Health=MaxHealth;
-            Recoil=.26f;Stagger=Mathf.Max(Stagger,force>.65f?.36f:.18f);Attack=null;CancelDraw();Nock=0;Nocking=false;suppressDraw=true;
+            bufferedStrike=null;Riposte=0;Recoil=.26f;Stagger=Mathf.Max(Stagger,force>.65f?.36f:.18f);Attack=null;CancelDraw();Nock=0;Nocking=false;suppressDraw=true;
             Nudge(Position-from,force*3.8f);
             if(Dead){ Death=.001f; if(shieldCollider)shieldCollider.enabled=false; }
             return dealt;

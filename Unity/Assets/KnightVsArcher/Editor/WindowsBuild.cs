@@ -33,7 +33,13 @@ namespace KnightVsArcher
             var polearm=AssetDatabase.LoadAssetAtPath<GameObject>(root+"/Resources/Characters/Mercenary_Pollaxe.fbx");
             if(!recruit||!recruit.GetComponentInChildren<SkinnedMeshRenderer>()||!polearm||!polearm.GetComponentInChildren<MeshFilter>())
                 throw new InvalidOperationException("The mercenary's skinned model and pollaxe FBXs must be imported before building.");
-            PlayerSettings.bundleVersion="1.2.0";
+            var ranger=AssetDatabase.LoadAssetAtPath<GameObject>(root+"/Resources/Characters/Archer_Rigged.fbx");
+            var rangerBow=AssetDatabase.LoadAssetAtPath<GameObject>(root+"/Resources/Characters/Archer_Equipment.fbx");
+            if(!ranger||!ranger.GetComponentInChildren<SkinnedMeshRenderer>()||!rangerBow||!rangerBow.GetComponentInChildren<MeshFilter>())
+                throw new InvalidOperationException("The generated archer's skinned model and bow FBXs must be imported before building.");
+            PrepareImpact("SwordMetal.mp3");
+            PrepareImpact("PollaxeHit.wav");
+            PlayerSettings.bundleVersion="1.4.0";
             PlayerSettings.defaultScreenWidth=1280;
             PlayerSettings.defaultScreenHeight=800;
             PlayerSettings.fullScreenMode=FullScreenMode.Windowed;
@@ -48,7 +54,7 @@ namespace KnightVsArcher
         public static void Build()
         {
             Prepare();
-            const string folder="Builds/Windows-1.2";
+            const string folder="Builds/Windows-1.4.0";
             Directory.CreateDirectory(folder);
             BuildReport report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{
                 scenes=new[]{scenePath},target=BuildTarget.StandaloneWindows64,
@@ -57,6 +63,22 @@ namespace KnightVsArcher
             if(report.summary.result!=BuildResult.Succeeded)
                 throw new InvalidOperationException($"Windows build {report.summary.result}. Errors {report.summary.totalErrors}.");
             Debug.Log($"KVA Windows build passed. Files {report.summary.totalSize} bytes, elapsed {report.summary.totalTime}.");
+        }
+
+        private static void PrepareImpact(string file)
+        {
+            string path=root+"/Resources/CombatAudio/"+file;
+            if(!(AssetImporter.GetAtPath(path) is AudioImporter importer))
+                throw new InvalidOperationException("Missing combat recording "+path);
+            var settings=importer.defaultSampleSettings;
+            if(importer.forceToMono&&settings.compressionFormat==AudioCompressionFormat.PCM&&
+               settings.loadType==AudioClipLoadType.DecompressOnLoad&&settings.preloadAudioData)return;
+            importer.forceToMono=true;
+            settings.compressionFormat=AudioCompressionFormat.PCM;
+            settings.loadType=AudioClipLoadType.DecompressOnLoad;
+            settings.preloadAudioData=true;
+            importer.defaultSampleSettings=settings;
+            importer.SaveAndReimport();
         }
 
         private static void ResourceMaterial(string file,string shaderName)

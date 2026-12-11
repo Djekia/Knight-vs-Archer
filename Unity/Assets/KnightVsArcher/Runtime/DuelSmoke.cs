@@ -10,6 +10,8 @@ namespace KnightVsArcher
         {
             var g=GetComponent<DuelGame>();
             g.Settings.graphics=0;g.Settings.shadows=false;g.Settings.master=0;g.Settings.particles=0;g.Settings.opponent=OpponentChoice.Default;
+            if(!Check(g.Audio.RecordedImpactsLoaded&&g.Audio.PollaxeLeadIn>.20f&&g.Audio.PollaxeLeadIn<.45f,
+                "Both recordings are present, with the pollaxe lead-in trimmed at playback"))yield break;
             foreach(int distance in new[]{5,15,20}){
                 g.Settings.distance=distance;g.StartDuel(Side.Spectator,true);
                 if(!Check(Mathf.Abs(g.Range-distance)<.001f,"Spawn separation "+distance))yield break;
@@ -56,6 +58,7 @@ namespace KnightVsArcher
             if(!Check(a.Grounded&&a.Land>.12f&&Mathf.Abs(a.Position.y-ground)<.055f,"Archer lands into the compression pose"))yield break;
 
             g.StartDuel(Side.Spectator,true);k=g.Left;a=g.Right;
+            if(!Check(a.Model.RigMeshes==1&&a.Model.RigBones>=20,"Archer uses the generated skinned rig"))yield break;
             int stock=a.Ammo;
             g.TestRight=new Intent{Yaw=180,Aim=Vector3.back,Draw=true,AimHeld=true};
             yield return new WaitForSeconds(.08f);
@@ -90,6 +93,7 @@ namespace KnightVsArcher
                 yield return new WaitForFixedUpdate();
             }
             if(!Check(k.Health==k.MaxHealth&&k.Stats.Blocked==1&&k.Shield<k.MaxShield,"Swept arrow meets the physical shield"))yield break;
+            if(!Check(!g.Audio.LastMeleeClip,"Blocked arrows keep their separate impact audio"))yield break;
 
             k.Guard=false;k.GuardBlend=0;
             yield return new WaitForFixedUpdate();
@@ -107,6 +111,21 @@ namespace KnightVsArcher
             if(!Check(a.Health==a.MaxHealth,"Wind-up does no damage"))yield break;
             yield return new WaitForSeconds(.58f);
             if(!Check(a.Health<a.MaxHealth&&k.Stats.Hits==1,"Active sword sweep damages once"))yield break;
+            if(!Check(g.Audio.LastMeleeClip==Resources.Load<AudioClip>("CombatAudio/SwordMetal"),
+                "A confirmed sword hit uses the imported metal recording"))yield break;
+
+            g.StartDuel(Side.Spectator,true);
+            yield return new WaitForFixedUpdate();
+            if(!Check(g.WorldCast(new Vector3(9,1,3),Vector3.forward*6,.04f,out _)&&
+                !g.WorldCast(new Vector3(0,1,3),Vector3.forward*6,.04f,out _),"Flank cover blocks the side lane and leaves centre clear"))yield break;
+            k=g.Left;
+            k.Simulate(new Intent{Strike=Technique.Horizontal},.01f,g);
+            k.AttackTime=DuelRules.Move(k.Side,Technique.Horizontal).Duration-.09f;
+            k.Simulate(new Intent{Strike=Technique.Quick},.01f,g);
+            yield return new WaitForSeconds(.14f);
+            if(!Check(k.Attack==Technique.Quick,"Late recovery accepts a single queued follow-up"))yield break;
+            yield return new WaitForSeconds(.56f);
+            if(!Check(!k.Attack.HasValue,"The queued strike fires only once"))yield break;
 
             g.Settings.distance=15;g.Settings.seconds=4;
             g.StartDuel(Side.Spectator);
@@ -130,9 +149,11 @@ namespace KnightVsArcher
             g.TestLeft=new Intent{Strike=Technique.Thrust,Yaw=0};
             yield return new WaitForFixedUpdate();
             g.TestLeft=new Intent{Yaw=0};
-            if(!Check(opponent.Health==opponent.MaxHealth,"The pollaxe waits for its thrust active frames"))yield break;
+            if(!Check(opponent.Health==opponent.MaxHealth&&!g.Audio.LastMeleeClip,"The pollaxe holds its impact sound until the active hit"))yield break;
             yield return new WaitForSeconds(.50f);
             if(!Check(opponent.Health<opponent.MaxHealth&&merc.Stats.Hits==1,"The pollaxe spike hits once at reach"))yield break;
+            if(!Check(g.Audio.LastMeleeClip==Resources.Load<AudioClip>("CombatAudio/PollaxeHit"),
+                "A confirmed pollaxe hit uses the imported axe recording"))yield break;
 
             g.StartDuel(Side.Mercenary,true);merc=g.Controlled;opponent=g.Right;
             opponent.Body.position=merc.Position+Vector3.forward*1.26f;
@@ -145,6 +166,25 @@ namespace KnightVsArcher
             yield return new WaitForSeconds(.38f);
             if(!Check(merc.Health==merc.MaxHealth&&merc.Riposte>0&&merc.Energy<merc.MaxEnergy,
                 "The Mercenary parries in melee and earns a riposte"))yield break;
+            if(!Check(g.Audio.LastMeleeClip==Resources.Load<AudioClip>("CombatAudio/SwordMetal"),
+                "A sword parry uses the sword clash recording"))yield break;
+
+            g.TestLeft=new Intent{Guard=true,Strike=Technique.Horizontal};
+            yield return new WaitForFixedUpdate();
+            if(!Check(merc.Attack==Technique.Counter,"A riposte can start while guard is held"))yield break;
+            g.StartDuel(Side.Mercenary,true);
+            merc=g.Left;opponent=g.Right;
+            opponent.Body.position=merc.Position+Vector3.forward*1.26f;
+            opponent.transform.position=opponent.Body.position;
+            g.TestRight=new Intent{Strike=Technique.Horizontal,Yaw=180};
+            yield return new WaitForFixedUpdate();
+            g.TestRight=new Intent{Yaw=180};
+            // Schedule the guard on simulation ticks, independent of rendering and loading time.
+            for(int i=0;i<22;i++)yield return new WaitForFixedUpdate();
+            g.TestLeft=new Intent{Guard=true,Yaw=0};
+            for(int i=0;i<18&&!opponent.AttackSpent;i++)yield return new WaitForFixedUpdate();
+            if(!Check(merc.Riposte>.75f&&opponent.Stagger>.35f&&merc.Energy>merc.MaxEnergy-10,
+                "Timed guard discounts parry cost and staggers the attacker"))yield break;
 
             g.Settings.opponent=OpponentChoice.Archer;
             g.StartDuel(Side.Mercenary,true);

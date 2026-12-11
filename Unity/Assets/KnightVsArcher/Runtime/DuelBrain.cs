@@ -29,6 +29,17 @@ namespace KnightVsArcher
             intent.Move=Contain(intent.Move,u.Position,game.Arena.Limit);
             if(u.Side==Side.Archer&&distance<2.55f&&intent.Move.sqrMagnitude<.22f)
                 intent.Move=Contain(-lateral-DuelRules.Flat(u.Position).normalized*.71f,u.Position,game.Arena.Limit);
+            Vector3 eye=u.Position+Vector3.up*1.15f;
+            if(game.WorldCast(eye,delta,.08f,out float obstruction)&&obstruction<distance){
+                intent.Strike=null;intent.Release=false;intent.Draw=false;
+                intent.Move=(lateral+line*.49f).normalized;
+                u.TacticalState="Find opening";
+            }
+            if(game.WorldCast(eye,intent.Move*1.46f,.38f,out _)){
+                Vector3 turn=Vector3.Cross(Vector3.up,intent.Move).normalized*flank;
+                if(game.WorldCast(eye,turn*1.25f,.36f,out _))turn=-turn;
+                intent.Move=turn;
+            }
             return last=intent;
         }
 

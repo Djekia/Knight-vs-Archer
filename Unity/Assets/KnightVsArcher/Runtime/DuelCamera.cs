@@ -74,7 +74,7 @@ namespace KnightVsArcher
                 cuts+=dt;
                 if(cuts>6.45f){cuts=0;shot=(shot+1)%4;}
                 float degrees=shot switch {0=>68,1=>-48,2=>126,_=>-67};
-                float height=shot switch {0=>3.16f,1=>3.92f,2=>2.36f,_=>6.2f};
+                float height=shot switch {0=>2.48f,1=>3.92f,2=>2.36f,_=>6.2f};
                 target=Vector3.Lerp(a.Position,b.Position,.5f)+Vector3.up*1.13f;
                 if(game.LastImpactUntil>game.Clock&&!wholeMatch)target=Vector3.Lerp(target,game.LastImpact,.25f);
                 if(game.Ended&&!game.Replaying&&game.Winner.HasValue){
@@ -82,7 +82,7 @@ namespace KnightVsArcher
                     if(down.Dead)target=Vector3.Lerp(target,down.Position+Vector3.up*.81f,.65f);
                 }
                 float yaw=DuelRules.Yaw(b.Position-a.Position)+degrees+Mathf.Sin(cuts*.21f)*8;
-                eye=target+DuelRules.Axis(yaw)*Mathf.Max(4.9f,range*(game.Ended?.61f:.77f)+1.75f);
+                eye=target+DuelRules.Axis(yaw)*Mathf.Max(4.42f,range*(game.Ended?.61f:.77f)+1.75f);
                 eye.y=height+range*.064f;
             } else {
                 if(Lock){

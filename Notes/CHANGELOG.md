@@ -4,6 +4,25 @@ tags: [knight-vs-archer, changelog]
 
 # Knight vs Archer changelog
 
+## 1.4.0 – 2026-12-12
+
+- Choose a fighter, battleground and rival from a candlelit armory. The selected fighter appears alone on the dais.
+- Added a compass inlay and viewing galleries to the courtyard and tournament grounds. Added a ridgeline, blended earth textures and repaired unsupported masonry in Ashen Ruins. All four maps have cover on their flanks and a clear central lane. AI fighters seek a new angle when blocked.
+- Added timed guards, a visible riposte window, counters while guarding and a short input buffer for follow-up attacks.
+- Reworked attack anticipation, torso rotation, recoil, foot spacing and roll pivots. Attached the Archer’s equipment to the skeleton and added belt and boot details.
+- Adjusted armor and cloth materials, camera framing and HUD legibility. Added native combat checks and rendered previews for every venue.
+
+## 1.3.0 – 2026-12-12
+
+- Replaced the primitive-built Archer body with the generated skinned ranger (hood, mask, layered eyes/brows/nose, shaped jerkin, hands with fingers), rigged in Blender (`Model Preview/rig_archer.py`) and driven by the existing gait/hand targets through `BipedSkin`. The longbow visual is the generated yew bow; string pull, nock arrow, ammo quiver, and scabbard sword stay procedural and animated. Falls back to the original procedural Archer if the rig FBXs are missing.
+- Native checks now assert the Archer's generated skinned rig loads, alongside the existing draw/release/AI/replay coverage.
+
+## 1.2.1 – 2026-12-12
+
+- Added the supplied Zapsplat metal sword strike and liamg_sfx axe impact to confirmed melee contacts.
+- Moved weapon swings to the active strike frames. Impact voices play from the point of contact and follow the combat volume setting.
+- Skipped the axe recording’s quiet lead-in during playback. Arrows and pollaxe butt strikes keep distinct sounds.
+
 ## 1.2.0 – 2026-12-12
 
 - Added the Mercenary as a playable fighter and AI opponent, with a two-handed pollaxe, sweeps, overhead chops, a spike thrust, a butt strike, and melee parries.

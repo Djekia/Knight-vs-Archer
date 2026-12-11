@@ -7,7 +7,7 @@ namespace KnightVsArcher
     {
         public readonly Vector3 Direction;
         public readonly float Motion, Run, Pelvis, Lean, Twist, Phase, Air, Landing;
-        private readonly float distance, stance, asymmetry;
+        private readonly float distance, stance, asymmetry, brace, tuck;
 
         private DuelGait(Vector3 direction,float speed,Fighter f)
         {
@@ -22,7 +22,10 @@ namespace KnightVsArcher
             asymmetry=Mathf.Cos(Phase);
             float strideCompression=(.022f+.061f*Run)*Motion;
             Pelvis=-(f.Grounded?strideCompression*(.46f+.54f*Mathf.Cos(2*Phase))+.126f*Landing:.043f*Air);
-            Lean=Motion*Mathf.Lerp(3,16,Run)*Mathf.Clamp(direction.z,-.52f,1)+Landing*14+Air*5;
+            tuck=f.Roll&&f.DodgeLeft>0?Mathf.Sin(Mathf.PI*Mathf.Clamp01(f.DodgeAge/.43f)):0;
+            brace=(1-Motion)*(1-Air)*(.48f+.48f*f.GuardBlend);
+            Pelvis-=brace*.042f+tuck*.13f;
+            Lean=tuck*36+Motion*Mathf.Lerp(3,16,Run)*Mathf.Clamp(direction.z,-.52f,1)+Landing*14+Air*5;
             Twist=Mathf.Sin(Phase)*Motion*Mathf.Lerp(3.3f,7.2f,Run);
         }
         public static float CycleLength(float speed)=>Mathf.Lerp(1.11f,2.76f,Mathf.InverseLerp(1.4f,6.2f,speed));
@@ -40,9 +43,11 @@ namespace KnightVsArcher
                 Mathf.Lerp(-distance*stance*.5f,distance*stance*.5f,Mathf.SmoothStep(0,1,swing));
             float height=Mathf.Sin(swing*Mathf.PI)*Mathf.Lerp(.109f,.34f,Run)*Motion;
             var foot=new Vector3(side*(.149f+Mathf.Abs(Direction.x)*.047f),.106f+height,0)+Direction*(contactOffset*Motion);
+            foot.x+=side*brace*.052f;
+            foot.z-=side*brace*.17f;
             foot.z+=Air*(i==0?.31f:-.24f);
             foot.y+=Air*(i==0?.323f:.242f);
-            return foot;
+            return Vector3.Lerp(foot,new Vector3(side*.15f,.51f,-.22f),tuck);
         }
         public float FootPitch(int i)
         {

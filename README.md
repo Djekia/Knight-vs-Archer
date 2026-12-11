@@ -1,6 +1,6 @@
 # Knight vs Archer
 
-Play the standalone Windows game from [Knight vs Archer.exe](Unity/Builds/Windows-1.2/Knight%20vs%20Archer.exe).
+Play the standalone Windows game from [Knight vs Archer.exe](Unity/Builds/Windows-1.4.0/Knight%20vs%20Archer.exe).
 
 For the Unity project, controls, and build instructions, see [Unity/README.md](Unity/README.md).
 

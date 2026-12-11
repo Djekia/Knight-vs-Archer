@@ -118,6 +118,7 @@ namespace KnightVsArcher
         public void StartDuel(Side side,bool training=false,bool series=false,bool preserveRules=false)
         {
             armory?.Hide();
+            Audio.ClearImpacts();
             if(!preserveRules||Rules==null)Rules=Settings.Snapshot();
             Side rival=DuelRules.GetRival(side,Rules.opponent);
             Side leftSide=side==Side.Spectator?Side.Knight:side==Side.Archer?rival:side;
@@ -144,7 +145,8 @@ namespace KnightVsArcher
             View.Reset(Role);
             State=ScreenState.Match;
             Time.timeScale=1;Time.fixedDeltaTime=Step;
-            ShowCall(training?"Training":side==Side.Spectator?"Watch the duel":"Fight",1.25f);
+            if(side==Side.Spectator)AnnounceUntil=0;
+            else ShowCall(training?"Training":"Fight",.82f);
             if(training) ShowToast(side switch {
                 Side.Archer=>"Hold attack to draw, then release to shoot.",
                 Side.Mercenary=>"Use the spike at reach, the butt strike up close, and guard to parry.",
@@ -332,8 +334,11 @@ namespace KnightVsArcher
         {
             if(!(attacker.Attack is Technique style)||defender.Dead)return;
             Strike move=DuelRules.Move(attacker.Side,style);
-            attacker.BladePose(attacker.AttackTime,out var hand0,out var tip0);
+            float previous=attacker.AttackTime;
+            attacker.BladePose(previous,out var hand0,out var tip0);
             attacker.AttackTime+=dt;
+            if(previous<move.Wind&&attacker.AttackTime>=move.Wind)
+                Audio.Swing(attacker.Side,style,attacker.Position+Vector3.up*1.24f+attacker.Facing*.44f);
             if(attacker.AttackTime>=move.Duration){attacker.Attack=null;return;}
             if(attacker.AttackSpent||attacker.AttackTime<move.Wind||attacker.AttackTime>move.Wind+move.Active)return;
             attacker.BladePose(attacker.AttackTime,out var hand,out var tip);
@@ -350,24 +355,30 @@ namespace KnightVsArcher
                 if(!found||path.Part==Region.Shield){best=path;found=true;blocked=path.Part==Region.Shield;}
             }
             if(!found)return;
+            Vector3 origin=attacker.Position+Vector3.up*1.32f;
+            if(WorldCast(origin,best.Point-origin,.024f,out _))return;
             attacker.AttackSpent=true;
+            bool perfect=defender.TimedGuard;
             if(blocked){
-                defender.Block(move.Damage*.36f,attacker.Position);
+                defender.Block(move.Damage*(perfect?.14f:.36f),attacker.Position);
+                if(perfect&&defender.Guard)defender.Deflect(attacker);
                 attacker.Stagger=Mathf.Max(attacker.Stagger,.19f);
-                Impact(best.Point,true,"shield");
+                BladeImpact(attacker.Side,style,best.Point,true);
                 if(defender.Shield<=0)ShowToast("Shield broken");
                 return;
             }
             if(defender.DodgeLeft>0&&defender.DodgeAge>.04f&&defender.DodgeAge<.23f){defender.Stats.Dodged++;return;}
             float parryCost=defender.Side==Side.Mercenary?Mathf.Lerp(11,19,move.Damage/55):10;
-            if(defender.Side!=Side.Knight&&!defender.Bow&&defender.Guard&&Vector3.Dot(defender.Facing,DuelRules.Flat(attacker.Position-defender.Position).normalized)>.56f&&defender.Spend(parryCost)){
-                defender.Riposte=.63f;attacker.Stagger=.17f;Impact(best.Point,true,"shield");return;
+            if(defender.Side!=Side.Knight&&!defender.Bow&&defender.Guard&&Vector3.Dot(defender.Facing,DuelRules.Flat(attacker.Position-defender.Position).normalized)>.56f&&defender.Spend(perfect?parryCost*.45f:parryCost)){
+                defender.Riposte=.63f;attacker.Stagger=.17f;
+                if(perfect)defender.Deflect(attacker);
+                BladeImpact(attacker.Side,style,best.Point,true);return;
             }
             float force=style==Technique.Bash?1.30f:Mathf.Min(.87f,move.Damage/56);
             float amount=move.Damage*(attacker.Side==Side.Archer?.65f:1)*(1-DuelRules.Armor(defender.Side,best.Part)*.5f);
             if(best.Part==Region.Head)amount*=1.18f;
             attacker.Stats.Hits++;
-            Deal(attacker,defender,amount,best.Point,force);
+            Deal(attacker,defender,amount,best.Point,force,style);
         }
         private bool TryOverlap(Vector3 p,float radius,Fighter target,out Hit hit)
         {
@@ -495,18 +506,30 @@ namespace KnightVsArcher
             a.Trail.emitting=false;
             if(host)a.Visual.SetParent(host,true);
         }
-        private void Deal(Fighter attacker,Fighter target,float baseDamage,Vector3 p,float force)
+        private void Deal(Fighter attacker,Fighter target,float baseDamage,Vector3 p,float force,Technique? technique=null)
         {
             int dealt=target.Hurt(baseDamage*Rules.damage,attacker.Position,force,Training&&Rules.friendly);
             attacker.Stats.Damage+=dealt;
             numbers.Add((p,dealt,Time.unscaledTime+.64f));
-            Impact(p,target.Side!=Side.Archer,target.Side!=Side.Archer?"steel":"wood");
+            bool metal=target.Side!=Side.Archer;
+            if(technique is Technique move)BladeImpact(attacker.Side,move,p,metal);
+            else Impact(p,metal,metal?"steel":"wood");
             if(target.Side==Role)Flash=1;
             if(target.Dead) End(attacker.Side);
         }
         private void Impact(Vector3 position,bool metallic,string audio)
         {
-            Fx(position,metallic,metallic?24:13);Audio.Play(audio);
+            Audio.SurfaceImpact(audio,position);
+            ImpactFeedback(position,metallic);
+        }
+        private void BladeImpact(Side attacker,Technique move,Vector3 position,bool metallic)
+        {
+            Audio.MeleeImpact(attacker,move,metallic,position);
+            ImpactFeedback(position,metallic);
+        }
+        private void ImpactFeedback(Vector3 position,bool metallic)
+        {
+            Fx(position,metallic,metallic?24:13);
             View.Impact(metallic?.15f:.094f);LastImpact=position;LastImpactUntil=Clock+.55f;
         }
         private void End(Side? winner)

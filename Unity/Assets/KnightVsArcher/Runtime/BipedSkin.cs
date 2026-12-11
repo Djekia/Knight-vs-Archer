@@ -10,7 +10,10 @@ namespace KnightVsArcher
     {
         private const string BodyResource="Characters/Gothic_Knight";
         private const string GearResource="Characters/Gothic_Equipment";
+        private const string ArcherResource="Characters/Archer_Rigged";
+        private const string ArcherGearResource="Characters/Archer_Equipment";
         private static Dictionary<string,Material> finish;
+        private static Material hide,flap,stud,ankle;
         public Transform Root {get;}
         private readonly Transform[] bones;
         private readonly Quaternion[] bind;
@@ -19,7 +22,7 @@ namespace KnightVsArcher
         private readonly Chain[] arms=new Chain[2], legs=new Chain[2];
         private readonly Vector3 bindPelvis;
         private readonly Renderer[] renderers;
-        private readonly bool mercenary;
+        private readonly bool mercenary,archer,knightRig;
         private readonly Vector3 wristOffset;
         private readonly Quaternion gripRotation;
         private readonly Transform[][] supportFingers;
@@ -34,8 +37,8 @@ namespace KnightVsArcher
 
         public static BipedSkin Build(Transform socket,Transform weapon,Transform shield,Side side)
         {
-            bool mercenary=side==Side.Mercenary;
-            var prefab=Resources.Load<GameObject>(mercenary?"Characters/Mercenary":BodyResource);
+            bool mercenary=side==Side.Mercenary,archer=side==Side.Archer;
+            var prefab=Resources.Load<GameObject>(mercenary?"Characters/Mercenary":archer?ArcherResource:BodyResource);
             if(!prefab)return null;
             var asset=Object.Instantiate(prefab,socket,false);
             var transforms=asset.GetComponentsInChildren<Transform>(true);
@@ -45,7 +48,7 @@ namespace KnightVsArcher
             }
             try
             {
-                var rig=new BipedSkin(asset.transform,mercenary);
+                var rig=new BipedSkin(asset.transform,mercenary,archer);
                 var animator=asset.GetComponent<Animator>();
                 if(animator)animator.enabled=false;
                 rig.LoadEquipment(weapon,shield);
@@ -58,18 +61,20 @@ namespace KnightVsArcher
                 return null;
             }
         }
-        private BipedSkin(Transform root,bool mercenary)
+        private BipedSkin(Transform root,bool mercenary,bool archer)
         {
-            Root=root;this.mercenary=mercenary;
-            Root.name=mercenary?"Mercenary • skinned armor":"Gothic Knight • skinned armor";
-            Root.localScale=Vector3.one*1.078f;
+            Root=root;this.mercenary=mercenary;this.archer=archer;knightRig=!mercenary&&!archer;
+            Root.name=mercenary?"Mercenary • skinned armor":archer?"Archer • skinned ranger":"Gothic Knight • skinned armor";
+            // Archer FBX is authored at 1.86 m; 1.06 brings pelvis/leg proportions onto the
+            // game's gait targets (pelvis ~1.0 m, hood top just under the Knight's helm).
+            Root.localScale=Vector3.one*(archer?1.06f:1.078f);
             bones=Root.GetComponentsInChildren<Transform>(true);
             var skinMeshes=Root.GetComponentsInChildren<SkinnedMeshRenderer>(true);
             SkinnedParts=skinMeshes.Length;
-            if(SkinnedParts!=(mercenary?1:2))throw new System.InvalidOperationException("Unexpected number of skinned meshes.");
+            if(SkinnedParts!=((mercenary||archer)?1:2))throw new System.InvalidOperationException("Unexpected number of skinned meshes.");
             foreach(var skin in skinMeshes)skin.updateWhenOffscreen=true;
             pelvis=Find("Pelvis");spine=Find("Spine");chest=Find("Chest");head=Find("Head");plume=Find("Plume");
-            if(!mercenary)for(int i=0;i<4;i++)cape[i]=Find($"Cape_{i+1:00}");
+            if(knightRig)for(int i=0;i<4;i++)cape[i]=Find($"Cape_{i+1:00}");
             var l=Find("UpperArm_L");
             bool reversed=Root.InverseTransformPoint(l.position).x>0;
             for(int i=0;i<2;i++){
@@ -95,8 +100,40 @@ namespace KnightVsArcher
             bind=new Quaternion[bones.Length];
             for(int i=0;i<bones.Length;i++)bind[i]=bones[i].localRotation;
             bindPelvis=Root.parent.InverseTransformPoint(pelvis.position);
+            foreach(var r in Root.GetComponentsInChildren<Renderer>(true))Recolor(r);
+            AddBeltPurse();
             renderers=Root.GetComponentsInChildren<Renderer>(true);
-            foreach(var r in renderers)Recolor(r);
+        }
+        public void AttachGear(Transform quiver,Transform scabbard)
+        {
+            quiver.SetParent(chest,true);
+            scabbard.SetParent(pelvis,true);
+        }
+        private void AddBeltPurse()
+        {
+            if(!hide){
+                ankle=Material("Articulated ankle plate",Hex(0x78828e),.65f,.44f);
+                hide=Material("Oiled hide",Hex(0x39211a),0,.32f);
+                flap=Material("Saddle leather",Hex(0x72432a),0,.32f);
+                stud=Material("Belt rivets",Hex(0xd8a457),.62f,.49f);
+            }
+            var pouch=Group("Belt purse",Root.parent,new Vector3(.18f,1.015f,.156f));
+            pouch.localRotation=Quaternion.Euler(3,36,-7);
+            Shape("Gusset",pouch,PrimitiveType.Sphere,hide,Vector3.zero,new Vector3(.185f,.185f,.101f));
+            Shape("Flap",pouch,PrimitiveType.Sphere,flap,new Vector3(0,.036f,.025f),new Vector3(.176f,.116f,.079f));
+            Shape("Clasp",pouch,PrimitiveType.Cube,hide,new Vector3(0,-.004f,.059f),new Vector3(.03f,.072f,.014f));
+            Shape("Catch",pouch,PrimitiveType.Sphere,stud,new Vector3(0,-.015f,.068f),Vector3.one*.022f);
+            for(int i=-2;i<=2;i++)
+                Shape("Stud",pouch,PrimitiveType.Sphere,stud,new Vector3(.031f*i,.056f,.062f-i*i*.0028f),Vector3.one*.009f);
+            pouch.SetParent(pelvis,true);
+            if(mercenary)return;
+            foreach(var leg in legs){
+                var cuff=Group("Boot cuff",Root.parent);
+                cuff.position=leg.End.position+Root.parent.up*.042f;
+                Shape("Ankle leather",cuff,PrimitiveType.Sphere,archer?hide:ankle,Vector3.zero,new Vector3(.119f,.154f,.135f));
+                Shape("Ankle binding",cuff,PrimitiveType.Cylinder,archer?flap:ankle,Vector3.up*.023f,new Vector3(.123f,.012f,.141f));
+                cuff.SetParent(leg.End,true);
+            }
         }
         private Transform Find(string name)=>bones.First(t=>t.name==name);
         private Chain Make(string top,string joint,string end)
@@ -106,6 +143,24 @@ namespace KnightVsArcher
         }
         private void LoadEquipment(Transform sword,Transform shield)
         {
+            if(archer){
+                // `sword` carries the bow holder for the Archer: mount the generated bow
+                // there WITHOUT disabling sibling renderers (the procedural string
+                // LineRenderer and nock arrow living on the holder must stay live).
+                var gear=Resources.Load<GameObject>(ArcherGearResource);
+                if(!gear)throw new System.InvalidOperationException("Missing Archer equipment FBX.");
+                var bowNodes=gear.GetComponentsInChildren<MeshFilter>(true);
+                var bowNode=bowNodes.FirstOrDefault(x=>x.name.Contains("Bow"))??(bowNodes.Length==1?bowNodes[0]:null);
+                if(!bowNode)throw new System.InvalidOperationException("Archer equipment FBX has no bow mesh.");
+                var mount=Group("Archer_Bow",sword);
+                mount.localRotation=bowNode.transform.rotation;
+                mount.localScale=bowNode.transform.lossyScale;
+                mount.gameObject.AddComponent<MeshFilter>().sharedMesh=bowNode.sharedMesh;
+                var bowRenderer=mount.gameObject.AddComponent<MeshRenderer>();
+                bowRenderer.sharedMaterials=bowNode.GetComponent<MeshRenderer>().sharedMaterials;
+                Recolor(bowRenderer);
+                return;
+            }
             var asset=Resources.Load<GameObject>(mercenary?"Characters/Mercenary_Pollaxe":GearResource);
             if(!asset){
                 if(mercenary)throw new System.InvalidOperationException("Missing Pollaxe FBX.");
@@ -118,7 +173,7 @@ namespace KnightVsArcher
                 Mount(nodes.FirstOrDefault(x=>x.name=="Gothic_HeaterShield"),"Gothic_HeaterShield",shield);
             }
         }
-        private static void Mount(MeshFilter node,string name,Transform holder)
+        private void Mount(MeshFilter node,string name,Transform holder)
         {
             if(!node)return;
             foreach(var r in holder.GetComponentsInChildren<Renderer>(true))r.enabled=false;
@@ -130,31 +185,45 @@ namespace KnightVsArcher
             model.sharedMaterials=node.GetComponent<MeshRenderer>().sharedMaterials;
             Recolor(model);
         }
-        private static void Recolor(Renderer renderer)
+        private void Recolor(Renderer renderer)
         {
             if(finish==null)finish=new Dictionary<string,Material>();
             Material[] parts=renderer.sharedMaterials;
             for(int i=0;i<parts.Length;i++){
                 var raw=parts[i];
                 if(!raw)continue;
-                if(!finish.TryGetValue(raw.name,out var material)){
+                string key=(archer?"ranger/":"armor/")+raw.name;
+                if(!finish.TryGetValue(key,out var material)){
                     var (color,metal,gloss)=raw.name switch {
-                        "Mat_PlateSteel"=>(0x9ba4aau,.83f,.68f),"Mat_BladeSteel"=>(0xc5c7c9u,.91f,.78f),
+                        "Mat_PlateSteel"=>(0xa7b4c0u,.74f,.54f),"Mat_BladeSteel"=>(0xc5c7c9u,.91f,.78f),
                         "Mat_DarkSteel"=>(0x4d545du,.74f,.50f),"Mat_Chainmail"=>(0x3a3e45u,.65f,.40f),
                         "Mat_BrassGold"=>(0xc3954eu,.78f,.59f),"Mat_Leather"=>(0x614232u,.03f,.33f),
-                        "Mat_LeatherDark"=>(0x36291fu,.03f,.23f),"Mat_FabricCrimson"=>(0x772d34u,0f,.24f),
+                        "Mat_LeatherDark"=>(0x36291fu,.03f,.23f),"Mat_FabricCrimson"=>(0x962532u,0f,.24f),
                         "Mat_VoidDark"=>(0x121114u,0f,.10f),_=>(0x828282u,.1f,.25f)
                     };
                     (color,metal,gloss)=raw.name switch {
                         "Mat_WornSteel"=>(0x87919au,.79f,.55f),"Mat_BrightEdgeSteel"=>(0xbfc8d0u,.90f,.70f),
                         "Mat_DarkIron"=>(0x454750u,.75f,.42f),"Mat_BrassAged"=>(0xa28452u,.69f,.51f),
-                        "Mat_FurPelt"=>(0x6e5340u,0f,.16f),"Mat_BrigandineCloth"=>(0x526356u,0f,.19f),
+                        "Mat_FurPelt"=>(0x6e5340u,0f,.16f),"Mat_BrigandineCloth"=>(0x315657u,0f,.19f),
                         "Mat_Gambeson"=>(0x83745bu,0f,.20f),"Mat_Trousers"=>(0x5f5045u,0f,.20f),
                         "Mat_LeatherWorn"=>(0x775537u,.04f,.28f),"Mat_AshWood"=>(0x745438u,.03f,.25f),
                         "Mat_Feather"=>(0x9b4333u,0f,.24f),_=>(color,metal,gloss)
                     };
+                    (color,metal,gloss)=!archer?(color,metal,gloss):raw.name switch {
+                        // Generated Archer palette (sRGB display values from the Blender generator).
+                        "Mat_RangerGreen"=>(0x28533bu,0f,.12f),"Mat_TunicCloth"=>(0x665737u,0f,.11f),
+                        "Mat_MaskCloth"=>(0x262e29u,0f,.10f),"Mat_Trousers"=>(0x36302bu,0f,.12f),
+                        "Mat_LeatherTan"=>(0x765421u,0f,.42f),"Mat_LeatherDark"=>(0x3d2413u,0f,.36f),
+                        "Mat_SkinShadow"=>(0x9c6e4fu,0f,.28f),"Mat_EyeDark"=>(0x170f0bu,0f,.65f),
+                        "Mat_EyeWhite"=>(0xebe6d6u,0f,.72f),"Mat_IrisBrown"=>(0x422216u,0f,.70f),
+                        "Mat_HairDark"=>(0x2b1d14u,0f,.18f),"Mat_Steel"=>(0x9ea6b0u,.94f,.74f),
+                        "Mat_Brass"=>(0xd99e40u,.92f,.69f),"Mat_YewWood"=>(0x8c5226u,0f,.52f),
+                        "Mat_ArrowWood"=>(0xa88052u,0f,.42f),"Mat_BoneHorn"=>(0xe0d4b8u,0f,.62f),
+                        "Mat_Bowstring"=>(0xccc7a6u,0f,.22f),"Mat_Fletching"=>(0xe6dbc7u,0f,.25f),
+                        "Mat_FletchingRed"=>(0xad291fu,0f,.25f),_=>(color,metal,gloss)
+                    };
                     material=Material(raw.name+" · arena",Hex(color),metal,gloss);
-                    finish.Add(raw.name,material);
+                    finish.Add(key,material);
                 }
                 parts[i]=material;
             }
@@ -168,12 +237,23 @@ namespace KnightVsArcher
             Transform figure=Root.parent;
             pelvis.position=figure.TransformPoint(bindPelvis+Vector3.up*gait.Pelvis);
             Add(figure,pelvis,new Vector3(0,-gait.Twist*.47f,gait.Direction.x*gait.Motion*-4));
-            float attackTurn=f.Attack.HasValue?Mathf.Sin(Mathf.Clamp01(f.AttackTime/DuelRules.Move(f.Side,f.Attack.Value).Duration)*Mathf.PI):0;
-            Add(figure,spine,new Vector3(gait.Lean*.37f,gait.Twist*.53f,0));
-            Add(figure,chest,new Vector3(gait.Lean*.59f,gait.Twist*.48f+attackTurn*10+f.GuardBlend*8,-f.Recoil*16));
-            Add(figure,head,new Vector3(-gait.Lean*.76f-f.Recoil*10,-gait.Twist*.31f,0));
+            float twist=0,drive=0;
+            if(f.Attack is Technique move){
+                Strike strike=DuelRules.Move(f.Side,move);
+                float t=f.AttackTime;
+                float wind=Mathf.SmoothStep(0,1,t/strike.Wind);
+                float swing=Mathf.SmoothStep(0,1,(t-strike.Wind)/strike.Active);
+                float weight=wind*(1-Mathf.SmoothStep(0,1,(t-strike.Wind-strike.Active)/strike.Recovery));
+                twist=Mathf.Lerp(strike.StartAngle,strike.EndAngle,swing)*.27f*weight;
+                drive=Mathf.Lerp(-5,strike.Poke?13:9,swing)*weight;
+            }
+            float breath=Mathf.Sin(clock*2.1f+(int)f.Side)*1.25f*(1-gait.Motion);
+            float recoil=Mathf.Sin(Mathf.Clamp01(f.Recoil/.26f)*Mathf.PI);
+            Add(figure,spine,new Vector3(gait.Lean*.37f+drive*.45f,gait.Twist*.53f+twist*.39f,0));
+            Add(figure,chest,new Vector3(gait.Lean*.59f+drive*.55f+breath-recoil*9,gait.Twist*.48f+twist*.61f+f.GuardBlend*8,-recoil*6));
+            Add(figure,head,new Vector3(-gait.Lean*.76f-drive*.56f-breath-recoil*4,-gait.Twist*.31f-twist*.7f,0));
             Add(figure,plume,new Vector3(Mathf.Sin(gait.Phase*2+.4f)*gait.Motion*5,Mathf.Sin(clock*3)*2,0));
-            for(int i=0;i<4&&!mercenary;i++)
+            for(int i=0;i<4&&knightRig;i++)
                 Add(figure,cape[i],new Vector3(2.7f+gait.Motion*gait.Run*(i==0?11:3)+Mathf.Sin(clock*5.5f-i*.64f)*(1.2f+gait.Motion*2),
                     gait.Twist*.19f+Mathf.Sin(clock*2.9f-i*.56f)*(i+1)*.58f,0));
             for(int i=0;i<2;i++){

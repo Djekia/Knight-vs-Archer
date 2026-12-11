@@ -7,7 +7,7 @@ namespace KnightVsArcher
     public sealed class FighterModel
     {
         private struct Limb {public Transform Upper,Lower,Joint,End,Pad;}
-        private readonly bool knight,mercenary;
+        private readonly bool knight,mercenary,riggedArcher;
         private readonly Transform root,torso,head,sword,bow,stringGuide,sheath;
         private readonly Transform[] quiver;
         private readonly Transform arrowNock;
@@ -123,8 +123,8 @@ namespace KnightVsArcher
                 Skin("Scabbard",caseRoot,Lathe("Scabbard shell",new (float,float)[]{(.024f,-.49f),(.047f,-.43f),(.05f,.19f),(.058f,.22f)},.52f,12),brown);
                 sheath=BuildSword(caseRoot,false);
                 sheath.localPosition=Vector3.up*.31f;sheath.localRotation=Quaternion.Euler(90,0,0);sheath.localScale=new Vector3(.7f,.7f,.31f);
-                var back=Group("Leather quiver",torso,new Vector3(.246f,1.22f,-.27f));
-                back.localRotation=Quaternion.Euler(-7,0,17);
+                var back=Group("Leather quiver",torso,new Vector3(.117f,1.24f,-.21f));
+                back.localRotation=Quaternion.Euler(-5,0,-18);
                 Skin("Quiver sleeve",back,Lathe("Quiver sleeve",new (float,float)[]{(.077f,-.34f),(.085f,-.31f),(.126f,.36f),(.135f,.41f),(.103f,.416f),(.095f,.368f)},.77f,16),leather);
                 foreach(float y in new[]{-.31f,.28f,.365f}) Skin("Quiver binding",back,Lathe("Binding",new (float,float)[]{(.102f,y),(.139f,y+.017f),(.138f,y+.054f)},.81f,12),brown);
                 quiver=new Transform[7];
@@ -133,9 +133,29 @@ namespace KnightVsArcher
                     a.localPosition=new Vector3((i%4-1.6f)*.046f,.035f+(i*3%4)*.072f,(i%2-.5f)*.084f);
                     a.localRotation=Quaternion.Euler(83+(i%3)*7,0,(i-3)*4);
                 }
+                // Rigged Archer (generated v3 body + bow): the skinned mesh replaces the
+                // procedural body, but the live equipment systems stay procedural and
+                // animated by Pose/PoseBow below (string pull, nock arrow, ammo quiver,
+                // scabbard sword). Hide only the primitive body parts.
+                rig=BipedSkin.Build(Figure,bow,null,Side.Archer);
+                if(rig!=null){
+                    riggedArcher=true;
+                    rig.AttachGear(back,caseRoot);
+                    foreach(var r in torso.GetComponentsInChildren<Renderer>(true))
+                        if(!r.transform.IsChildOf(caseRoot)&&!r.transform.IsChildOf(back))r.enabled=false;
+                    foreach(var r in head.GetComponentsInChildren<Renderer>(true))r.enabled=false;
+                    foreach(var limb in arms)HideLimb(limb);
+                    foreach(var limb in legs)HideLimb(limb);
+                    foreach(var r in bow.GetComponentsInChildren<Renderer>(true)){
+                        if(r.transform.IsChildOf(arrowNock)||r is LineRenderer||r.transform.name=="Archer_Bow")continue;
+                        r.enabled=false;
+                    }
+                }
             }
             cape=MakeCape();
             capeVertices=cape.vertices;
+            if(riggedArcher)foreach(var filter in torso.GetComponentsInChildren<MeshFilter>(true))
+                if(filter.sharedMesh==cape&&filter.TryGetComponent<Renderer>(out var capeRenderer))capeRenderer.enabled=false; // v3 coat tails are part of the skinned body
             firstPersonHide=Figure.GetComponentsInChildren<MeshRenderer>(true);
             if(heavy)rig=BipedSkin.Build(Figure,sword,Shield,Side.Knight);
         }
@@ -259,7 +279,10 @@ namespace KnightVsArcher
             float rollProgress=f.Roll&&f.DodgeLeft>0?Mathf.SmoothStep(0,1,Mathf.Clamp01(f.DodgeAge/.43f)):0;
             float dip=Mathf.Sin(rollProgress*Mathf.PI);
             Figure.localRotation=Quaternion.Euler(rollProgress*360-f.Recoil*8,0,-go*88);
-            Figure.localPosition=new Vector3(go*.22f,-go*.205f-dip*.32f,0);
+            // Rotate about the tucked waist so the head stays above the floor.
+            Vector3 waist=Vector3.up*.98f;
+            Figure.localPosition=new Vector3(go*.22f,go*.21f-dip*.035f,0)
+                +waist-Quaternion.Euler(rollProgress*360,0,0)*waist;
             if(mercenary){
                 var polearm=PollaxePose.Sample(f,f.AttackTime);
                 Vector3 grip=polearm.Grip;
@@ -276,7 +299,9 @@ namespace KnightVsArcher
             torso.localRotation=Quaternion.Euler(gait.Lean*.82f+(f.Drawing?5:0),gait.Twist+f.AimBlend*21+f.GuardBlend*7,-f.Recoil*12);
             head.localPosition=new Vector3(0,1.87f+gait.Pelvis,0);
             head.localRotation=Quaternion.Euler((f.Drawing?-5:0)-gait.Lean*.61f-f.Recoil*12,f.Drawing?-13:-gait.Twist*.5f,0);
-            foreach(var renderer in firstPersonHide)renderer.enabled=!first&&rig==null;
+            // Rigged archer: procedural body parts were hidden at build; preserve each
+            // renderer's build-time state instead of blanketing (quiver/scabbard stay live).
+            foreach(var renderer in firstPersonHide)renderer.enabled=riggedArcher?renderer.enabled:!first&&rig==null;
             if(!first&&rig==null) {
                 for(int i=0;i<capeVertices.Length;i++)capeVertices[i]=CapeVertex(i%13/12f,i/13/14f,clock,gait.Motion);
                 cape.vertices=capeVertices;cape.RecalculateNormals();
@@ -355,7 +380,7 @@ namespace KnightVsArcher
             origin+=root.forward*gait.FreeHand(0).z*(1-aim)*.52f;
             float released=Mathf.Clamp01(f.Release/.27f);
             float tremor=released*Mathf.Sin(released*16)*2.7f;
-            var rotation=Quaternion.LookRotation(axis)*Quaternion.Euler(tremor,0,Mathf.Lerp(-30,-5,aim));
+            var rotation=Quaternion.LookRotation(axis)*Quaternion.Euler(tremor,0,Mathf.Lerp(12,-5,aim));
             bow.SetPositionAndRotation(origin,rotation);
             float bend=f.Draw+f.LastDraw*released*.25f;
             BendBow(bend);
@@ -380,8 +405,23 @@ namespace KnightVsArcher
             }
         }
 
+        private static void HideLimb(Limb limb)
+        {
+            foreach(var part in new[]{limb.Upper,limb.Lower,limb.Joint,limb.End,limb.Pad})
+                foreach(var r in part.GetComponentsInChildren<Renderer>(true))r.enabled=false;
+        }
+
         private void BendBow(float amount)
         {
+            if(riggedArcher){
+                // Generated bow is a rigid loft: keep it stiff, move only the string
+                // endpoints (tips at +-0.78 along local Y, pulled back -Z with draw).
+                if(Mathf.Abs(bendBefore-amount)<.004f)return;
+                bendBefore=amount;
+                stringLine.SetPosition(0,new Vector3(0,-.78f,-.21f-.08f*amount));
+                stringLine.SetPosition(2,new Vector3(0,.78f,-.21f-.08f*amount));
+                return;
+            }
             if(Mathf.Abs(bendBefore-amount)<.004f)return;
             bendBefore=amount;
             for(int i=0;i<bowRest.Length;i++){
@@ -426,7 +466,7 @@ namespace KnightVsArcher
             var removed=new HashSet<Mesh>();
             foreach(var filter in root.GetComponentsInChildren<MeshFilter>(true)){
                 Mesh mesh=filter.sharedMesh;
-                if(!mesh||mesh==arrowPoint||mesh==arrowFeather||filter.name.StartsWith("Gothic_")||filter.name=="Mercenary_Pollaxe"||IsSharedPrimitive(mesh)||!removed.Add(mesh))continue;
+                if(!mesh||mesh==arrowPoint||mesh==arrowFeather||filter.name.StartsWith("Gothic_")||filter.name=="Archer_Bow"||filter.name=="Mercenary_Pollaxe"||IsSharedPrimitive(mesh)||!removed.Add(mesh))continue;
                 Object.Destroy(mesh);
             }
         }
