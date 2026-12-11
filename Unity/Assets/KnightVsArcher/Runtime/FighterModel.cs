@@ -1,4 +1,3 @@
-
 using System.Collections.Generic;
 using UnityEngine;
 using static KnightVsArcher.DuelMeshes;
@@ -19,6 +18,12 @@ namespace KnightVsArcher
         private readonly Mesh cape;
         private readonly Vector3[] capeVertices;
         private readonly MeshRenderer[] firstPersonHide;
+        private readonly GothicSkin gothic;
+        private readonly Mesh bowWood;
+        private readonly Vector3[] bowRest,bowPose;
+        private float bendBefore=-1;
+        public int RigBones=>gothic?.BoneCount??0;
+        public int RigMeshes=>gothic?.SkinnedParts??0;
         private static Material steel,edge,mid,mail,burnished,blood,green,felt,leather,brown,black,skin,bark,feather;
         private static Mesh arrowFeather,arrowPoint;
         private static readonly Vector2[] Heater={
@@ -93,6 +98,10 @@ namespace KnightVsArcher
                 var bend=new [] {new Vector3(0,-.79f,-.16f),new Vector3(0,-.67f,.025f),new Vector3(0,-.43f,.10f),new Vector3(0,-.21f,.082f),new Vector3(0,0,.026f),
                     new Vector3(0,.21f,.082f),new Vector3(0,.43f,.10f),new Vector3(0,.67f,.025f),new Vector3(0,.79f,-.16f)};
                 CurvedRod(bow,bend,bark,.027f);
+                bowWood=bow.GetComponentInChildren<MeshFilter>().sharedMesh;
+                bowRest=bowWood.vertices;
+                bowPose=new Vector3[bowRest.Length];
+                bowWood.MarkDynamic();
                 Egg(bow,brown,new Vector3(0,0,.032f),new Vector3(.081f,.237f,.081f));
                 stringGuide=Group("Bowstring",bow);
                 stringLine=stringGuide.gameObject.AddComponent<LineRenderer>();
@@ -120,6 +129,7 @@ namespace KnightVsArcher
             cape=MakeCape();
             capeVertices=cape.vertices;
             firstPersonHide=Figure.GetComponentsInChildren<MeshRenderer>(true);
+            if(heavy)gothic=GothicSkin.Build(Figure,sword,Shield);
         }
 
         private void KnightTorso()
@@ -236,19 +246,29 @@ namespace KnightVsArcher
         }
         public void Pose(Fighter f,bool first,float clock)
         {
-            float moving=Mathf.Clamp01(f.Velocity.magnitude/4.65f),wave=f.StepCycle;
+            DuelGait gait=DuelGait.Sample(f,root);
             float go=1-Mathf.Exp(-f.Death*2.8f);
-            float roll=f.Roll&&f.DodgeLeft>0?Mathf.Sin(Mathf.PI*Mathf.Clamp01(f.DodgeAge/.43f)):0;
-            Figure.localRotation=Quaternion.Euler(roll*170-f.Recoil*11,0,-go*88);
-            Figure.localPosition=new Vector3(go*.22f,-go*.205f-roll*.38f+Mathf.Sin(wave*2)*moving*.031f,0);
-            torso.localRotation=Quaternion.Euler(f.Sprint?8:f.Drawing?4:0,0,Mathf.Sin(wave)*3.5f*moving+f.Recoil*9);
-            head.localRotation=Quaternion.Euler(f.Drawing?-8:-f.Recoil*22,f.Drawing?12:0,0);
-            foreach(var renderer in firstPersonHide)renderer.enabled=!first;
-            if(!first) {
-                for(int i=0;i<capeVertices.Length;i++)capeVertices[i]=CapeVertex(i%13/12f,i/13/14f,clock,moving);
+            float rollProgress=f.Roll&&f.DodgeLeft>0?Mathf.SmoothStep(0,1,Mathf.Clamp01(f.DodgeAge/.43f)):0;
+            float dip=Mathf.Sin(rollProgress*Mathf.PI);
+            Figure.localRotation=Quaternion.Euler(rollProgress*360-f.Recoil*8,0,-go*88);
+            Figure.localPosition=new Vector3(go*.22f,-go*.205f-dip*.32f,0);
+            torso.localPosition=Vector3.up*gait.Pelvis;
+            torso.localRotation=Quaternion.Euler(gait.Lean*.82f+(f.Drawing?5:0),gait.Twist+f.AimBlend*21+f.GuardBlend*7,-f.Recoil*12);
+            head.localPosition=new Vector3(0,1.87f+gait.Pelvis,0);
+            head.localRotation=Quaternion.Euler((f.Drawing?-5:0)-gait.Lean*.61f-f.Recoil*12,f.Drawing?-13:-gait.Twist*.5f,0);
+            foreach(var renderer in firstPersonHide)renderer.enabled=!first&&gothic==null;
+            if(!first&&gothic==null) {
+                for(int i=0;i<capeVertices.Length;i++)capeVertices[i]=CapeVertex(i%13/12f,i/13/14f,clock,gait.Motion);
                 cape.vertices=capeVertices;cape.RecalculateNormals();
             }
+
             f.BladePose(f.AttackTime,out var hand,out var tip);
+            if(!f.Attack.HasValue&&!f.Guard) {
+                var carrying=Figure.TransformPoint(gait.FreeHand(1));
+                float blend=gait.Motion*(f.Sprint?.56f:.36f);
+                var move=(carrying-hand)*blend;
+                hand+=move;tip+=move;
+            }
             var direction=tip-hand;
             sword.SetPositionAndRotation(hand,Quaternion.LookRotation(direction));
             sword.localScale=new Vector3(1,1,direction.magnitude);
@@ -257,7 +277,7 @@ namespace KnightVsArcher
                 sword.position=new Vector3(hand.x+go*.36f,Mathf.Lerp(hand.y,.09f,go),hand.z);
                 sword.rotation=Quaternion.Slerp(sword.rotation,Quaternion.Euler(0,f.Yaw+79,0),go);
             }
-            Vector3 left=Vector3.zero,right=Vector3.zero;
+            Vector3 left,right=Figure.InverseTransformPoint(hand);
             if(knight) {
                 f.ShieldPose(out var pivot,out float facing);
                 if(f.Attack==Technique.Bash)pivot=Vector3.Lerp(hand,tip,.7f);
@@ -266,40 +286,92 @@ namespace KnightVsArcher
                     Shield.position+=new Vector3(-go*.45f,-go*.94f,0);
                     Shield.rotation=Quaternion.Euler(go*85,facing,0);
                 }
-                left=root.InverseTransformPoint(pivot)-new Vector3(0,0,.086f);
+                left=Figure.InverseTransformPoint(pivot-Shield.forward*.093f);
+            } else if(f.Bow) {
+                PoseBow(f,gait,go,out left,out right);
+                sheath.gameObject.SetActive(true);
             } else {
-                Vector3 axis=f.Drawing||f.Release>.13f?f.Aim:(f.Facing+Vector3.down*.28f+Vector3.right*.16f).normalized;
-                Vector3 origin=f.BowOrigin+Vector3.down*(f.Drawing||f.Release>.13f?0:.25f);
-                bow.SetPositionAndRotation(origin,Quaternion.LookRotation(axis)*Quaternion.Euler(0,0,f.Drawing?-7:-22));
-                if(f.Dead) {
-                    bow.position+=new Vector3(0,-go*1.13f,0);
-                    bow.rotation=Quaternion.Euler(go*83,f.Yaw,0);
-                }
-                bow.gameObject.SetActive(f.Bow);sheath.gameObject.SetActive(f.Bow);
-                float pull=.157f+f.Draw*.55f;
-                stringLine.SetPosition(1,new Vector3(0,0,-pull));
-                arrowNock.localPosition=new Vector3(0,0,.70f-pull);
-                arrowNock.gameObject.SetActive(f.Drawing);
-                left=root.InverseTransformPoint(origin);
-                right=root.InverseTransformPoint(origin-axis*pull)+Vector3.right*.18f;
+                bow.gameObject.SetActive(false);
+                sheath.gameObject.SetActive(false);
+                left=gait.FreeHand(0);
+            }
+            if(!knight) {
                 for(int i=0;i<quiver.Length;i++)quiver[i].gameObject.SetActive(i<f.Ammo);
+                if(f.Swap>0){
+                    float reach=Mathf.Sin(Mathf.Clamp01(f.Swap/.34f)*Mathf.PI);
+                    right=Vector3.Lerp(right,new Vector3(-.22f,1.16f,-.065f),reach*.81f);
+                }
+            }
+            if(gothic!=null){
+                gothic.Pose(f,gait,left,right,clock,first);
+                return;
             }
             for(int i=0;i<2;i++){
                 int side=2*i-1;
-                float step=wave+i*Mathf.PI,sin=Mathf.Sin(step);
-                Vector3 hip=new(side*.145f,.98f,0),ankle=new(side*.152f,.115f+Mathf.Max(0,Mathf.Cos(step))*.16f*moving,sin*.28f*moving);
-                Vector3 knee=Vector3.Lerp(hip,ankle,.52f)+Vector3.forward*(.079f+roll*.14f);
+                Vector3 hip=new(side*.145f,.94f+gait.Pelvis,-gait.Lean*.0016f);
+                DuelGait.Solve(hip,gait.Foot(i),new Vector3(side*.12f,0,1),.428f,.426f,out var knee,out var ankle);
                 Limb a=legs[i];
                 Segment(a.Upper,knee,hip);Segment(a.Lower,ankle,knee);
-                a.Joint.localPosition=knee;a.Pad.localPosition=knee+Vector3.forward*.066f;
-                a.End.localPosition=ankle+new Vector3(0,-.031f,.076f);a.End.localEulerAngles=new Vector3(-sin*moving*10,side*8,0);
-                Vector3 shoulder=new(side*.301f,1.52f,0);
-                Vector3 glove=f.Bow?(i==0?left:right):i==1?root.InverseTransformPoint(hand):knight?left:new Vector3(-.344f,1.12f,sin*.25f*moving);
-                if(f.Swap>0)glove=Vector3.Lerp(glove,new Vector3(side*.35f,1.1f,-.18f),Mathf.Clamp01(f.Swap*3));
-                Vector3 elbow=Vector3.Lerp(shoulder,glove,.52f)+new Vector3(side*.116f,-.092f,-.075f);
+                a.Joint.localPosition=knee;a.Pad.localPosition=knee+Vector3.forward*.069f;
+                a.End.localPosition=ankle+new Vector3(0,-.034f,.073f);
+                a.End.localEulerAngles=new Vector3(gait.FootPitch(i),side*7+gait.Direction.x*gait.Motion*14,0);
+                Vector3 shoulder=torso.localRotation*new Vector3(side*.286f,.45f,0)+new Vector3(0,1.06f+gait.Pelvis,0);
+                Vector3 pole=new(side*(f.Drawing?.78f:.66f),f.Drawing&&i==1?.035f:-.66f,-.38f);
+                DuelGait.Solve(shoulder,i==0?left:right,pole,.327f,.309f,out var elbow,out var glove);
                 a=arms[i];Segment(a.Upper,elbow,shoulder);Segment(a.Lower,glove,elbow);
                 a.Joint.localPosition=elbow;a.End.localPosition=glove;a.Pad.localPosition=shoulder;
+                a.End.localRotation=Quaternion.FromToRotation(Vector3.up,glove-elbow);
             }
+        }
+
+        private void PoseBow(Fighter f,DuelGait gait,float down,out Vector3 left,out Vector3 right)
+        {
+            bow.gameObject.SetActive(true);
+            float aim=Mathf.Clamp01(f.AimBlend+(f.Drawing?.12f:0));
+            Vector3 upright=f.Aim.sqrMagnitude>.1f?f.Aim:f.Facing;
+            Vector3 resting=(f.Facing+Vector3.down*.45f+root.right*.18f).normalized;
+            Vector3 axis=Vector3.Slerp(resting,upright,aim).normalized;
+            var origin=f.BowGrip-root.right*(1-aim)*.012f+Vector3.up*gait.Pelvis*(1-aim);
+            origin+=root.forward*gait.FreeHand(0).z*(1-aim)*.52f;
+            float released=Mathf.Clamp01(f.Release/.27f);
+            float tremor=released*Mathf.Sin(released*16)*2.7f;
+            var rotation=Quaternion.LookRotation(axis)*Quaternion.Euler(tremor,0,Mathf.Lerp(-30,-5,aim));
+            bow.SetPositionAndRotation(origin,rotation);
+            float bend=f.Draw+f.LastDraw*released*.25f;
+            BendBow(bend);
+            float pull=.155f+f.Draw*.56f;
+            pull+=f.LastDraw*Mathf.Pow(released,7)*.12f;
+            stringLine.SetPosition(1,new Vector3(0,0,-pull));
+            bool ready=f.Drawing&&!f.Nocking&&f.Ammo>0;
+            arrowNock.localPosition=new Vector3(0,.045f,.713f-pull);
+            arrowNock.gameObject.SetActive(ready);
+            left=Figure.InverseTransformPoint(origin);
+            Vector3 trailingHand=bow.TransformPoint(new Vector3(.154f,.049f,-pull));
+            Vector3 quiverReach=Figure.TransformPoint(new Vector3(.30f,1.62f,-.28f));
+            if(f.Nocking)
+                trailingHand=Vector3.Lerp(quiverReach,trailingHand,Mathf.SmoothStep(0,1,f.Nock));
+            else if(released>0)
+                trailingHand+=bow.forward*(-.33f*f.LastDraw*Mathf.Pow(released,1.6f))+bow.up*.035f*released;
+            float brace=f.Drawing||f.Release>0?1:aim*.72f;
+            right=Vector3.Lerp(gait.FreeHand(1),Figure.InverseTransformPoint(trailingHand),brace);
+            if(f.Dead) {
+                bow.position+=new Vector3(0,-down*1.13f,0);
+                bow.rotation=Quaternion.Euler(down*83,f.Yaw,0);
+            }
+        }
+
+        private void BendBow(float amount)
+        {
+            if(Mathf.Abs(bendBefore-amount)<.004f)return;
+            bendBefore=amount;
+            for(int i=0;i<bowRest.Length;i++){
+                Vector3 v=bowRest[i];
+                float flex=Mathf.Pow(Mathf.Clamp01(Mathf.Abs(v.y)/.79f),2)*amount;
+                bowPose[i]=new Vector3(v.x,v.y*(1-.046f*amount),v.z-.106f*flex);
+            }
+            bowWood.vertices=bowPose;bowWood.RecalculateNormals();
+            stringLine.SetPosition(0,new Vector3(0,-.79f*(1-.046f*amount),-.16f-.106f*amount));
+            stringLine.SetPosition(2,new Vector3(0,.79f*(1-.046f*amount),-.16f-.106f*amount));
         }
         private static Transform Egg(Transform parent,Material m,Vector3 p,Vector3 s)=>Shape("Tailored volume",parent,PrimitiveType.Sphere,m,p,s);
         private static Transform Cube(Transform parent,Material m,Vector3 p,Vector3 s)=>Shape("Hardware",parent,PrimitiveType.Cube,m,p,s);
@@ -334,7 +406,7 @@ namespace KnightVsArcher
             var removed=new HashSet<Mesh>();
             foreach(var filter in root.GetComponentsInChildren<MeshFilter>(true)){
                 Mesh mesh=filter.sharedMesh;
-                if(!mesh||mesh==arrowPoint||mesh==arrowFeather||IsSharedPrimitive(mesh)||!removed.Add(mesh))continue;
+                if(!mesh||mesh==arrowPoint||mesh==arrowFeather||filter.name.StartsWith("Gothic_")||IsSharedPrimitive(mesh)||!removed.Add(mesh))continue;
                 Object.Destroy(mesh);
             }
         }

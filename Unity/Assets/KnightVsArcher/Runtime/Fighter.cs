@@ -12,6 +12,9 @@ namespace KnightVsArcher
         public float Health, MaxHealth, Energy, MaxEnergy, Shield, MaxShield, Yaw, GuardBlend, Draw, Cooldown, Stagger, Riposte, Recoil, Swap, Release, DodgeLeft, DodgeAge, StepCycle, Death;
         public int Ammo;
         public bool Bow, Guard, Drawing, Sprint, Roll;
+        public bool Grounded=true, Aiming, Nocking;
+        public float AirVelocity, Land, AimBlend, Nock, LastDraw, TravelYaw;
+        public Vector3 Motion;
         public Technique? Attack;
         public float AttackTime, AttackYaw;
         public bool AttackSpent;
@@ -21,11 +24,15 @@ namespace KnightVsArcher
         public Vector3 Position=>Body.position;
         public Vector3 Velocity=>DuelRules.Flat(Body.linearVelocity);
         public Vector3 Facing=>DuelRules.Axis(Yaw);
-        public Vector3 BowOrigin=>Position+Vector3.up*1.53f+Facing*.47f;
+        public Vector3 BowOrigin=>BowGrip+.19f*Aim+Vector3.up*.045f;
+        public Vector3 BowGrip=>Position+Vector3.up*Mathf.Lerp(1.24f,1.49f,AimBlend)+Facing*Mathf.Lerp(.29f,.54f,AimBlend)
+            -Vector3.Cross(Vector3.up,Facing)*Mathf.Lerp(.286f,.198f,AimBlend);
         public bool Dead=>Health<=0;
         public readonly Dictionary<Collider,Region> HitParts=new();
         private Vector3 dodgeVector;
-        private float restDelay;
+        private float restDelay, jumpBuffer, ledgeGrace;
+        private bool suppressDraw;
+        private readonly RaycastHit[] groundProbe=new RaycastHit[8];
         private Collider shieldCollider;
         private readonly List<Transform> upperHitboxes=new();
 
@@ -93,33 +100,54 @@ namespace KnightVsArcher
             Cooldown=Mathf.Max(0,Cooldown-dt); Stagger=Mathf.Max(0,Stagger-dt); Riposte=Mathf.Max(0,Riposte-dt);
             Recoil=Mathf.Max(0,Recoil-dt); Swap=Mathf.Max(0,Swap-dt); Release=Mathf.Max(0,Release-dt);
             DodgeLeft=Mathf.Max(0,DodgeLeft-dt);restDelay=Mathf.Max(0,restDelay-dt);
+            Vector3 v=Body.linearVelocity;
+            bool contact=v.y<.33f&&CheckGround();
+            if(contact&&!Grounded&&AirVelocity < -1.15f)Land=Mathf.Clamp01(-AirVelocity/5.2f);
+            Grounded=contact;
+            AirVelocity=v.y;
+            Land=Mathf.MoveTowards(Land,0,dt*4.4f);
+            ledgeGrace=contact?.085f:Mathf.Max(0,ledgeGrace-dt);
+            jumpBuffer=intent.Jump?.13f:Mathf.Max(0,jumpBuffer-dt);
             bool canMove=Stagger==0&&DodgeLeft==0;
             if(canMove&&!Attack.HasValue) Yaw=Mathf.MoveTowardsAngle(Yaw,intent.Yaw,dt*560);
             Body.MoveRotation(Quaternion.Euler(0,Yaw,0));
             if(intent.Aim.sqrMagnitude>.1f) Aim=intent.Aim.normalized;
+            if(suppressDraw&&!intent.Draw)suppressDraw=false;
+            if(intent.CancelDraw){CancelDraw();suppressDraw=true;Nocking=false;Nock=0;}
             if(canMove&&intent.Swap&&Side==Side.Archer&&!Attack.HasValue&&Swap==0) {
-                Bow=!Bow;CancelDraw();Swap=.28f;Cooldown=Mathf.Max(Cooldown,.23f);match.Audio.Play("equip");
+                Bow=!Bow;CancelDraw();Nocking=false;Nock=0;Swap=.34f;Cooldown=Mathf.Max(Cooldown,.29f);match.Audio.Play("equip");
             }
             Guard=canMove&&!Attack.HasValue&&intent.Guard&&Energy>3&&(Side==Side.Knight?Shield>0:!Bow);
-            if(canMove&&!Attack.HasValue&&intent.Dodge&&Spend(intent.Sprint?24:Side==Side.Knight?19:15)){
+            if(canMove&&!Attack.HasValue&&Grounded&&intent.Dodge&&Spend(intent.Sprint?24:Side==Side.Knight?19:15)){
                 Roll=intent.Sprint;
                 DodgeLeft=Roll?.43f:.32f;DodgeAge=0;
                 dodgeVector=intent.Move.sqrMagnitude>.04f?intent.Move.normalized:-Facing;
-                Guard=false;CancelDraw();
+                Guard=false;CancelDraw();Nock=0;Nocking=false;
                 match.Fx(Position+Vector3.up*.07f,false,10);match.Audio.Play("step");
             }
             GuardBlend=Mathf.Lerp(GuardBlend,Guard?1:0,1-Mathf.Exp(-dt*20));
-            Sprint=canMove&&DodgeLeft==0&&!Attack.HasValue&&!Guard&&intent.Sprint&&!Drawing&&intent.Move.sqrMagnitude>.05f&&Energy>10;
+            Sprint=canMove&&Grounded&&DodgeLeft==0&&!Attack.HasValue&&!Guard&&intent.Sprint&&!Drawing&&!intent.AimHeld&&intent.Move.sqrMagnitude>.05f&&Energy>10;
+            if(jumpBuffer>0&&ledgeGrace>0&&canMove&&DodgeLeft==0&&!Attack.HasValue&&Spend(Side==Side.Knight?12:8)){
+                v.y=Side==Side.Knight?4.05f:4.72f;
+                Grounded=false;AirVelocity=v.y;ledgeGrace=0;jumpBuffer=0;Land=0;
+                if(Side==Side.Knight){Guard=false;GuardBlend=Mathf.Min(.6f,GuardBlend);}
+            }
+            Aiming=Bow&&canMove&&intent.AimHeld;
+            AimBlend=Mathf.Lerp(AimBlend,Bow&&(Aiming||Drawing||Release>.035f)?1:0,1-Mathf.Exp(-dt*(Release>0?6:13)));
             if(canMove&&DodgeLeft==0&&!Attack.HasValue&&Swap==0) {
                 if(Bow) {
-                    if(intent.Draw&&Cooldown==0&&Ammo>0&&Energy>3){Drawing=true;Draw=Mathf.Min(1,Draw+dt/(Energy<20?1.45f:1.06f));}
-                    else if(Drawing)
+                    if(intent.Draw&&!suppressDraw&&Cooldown==0&&Ammo>0&&Energy>3){
+                        Drawing=true;Nock=Mathf.Min(1,Nock+dt*5.6f);Nocking=Nock<.999f;
+                        if(!Nocking)Draw=Mathf.Min(1,Draw+dt/(Energy<20?1.42f:.91f));
+                    }
+                    else if(Drawing||Nocking)
                     {
                         if(intent.Release&&Draw>.104f){
+                            LastDraw=Draw;
                             match.Loose(this);
                             Ammo--;Stats.Fired++;Cooldown=.43f;Release=.27f;Spend(Mathf.Min(4,Energy));
                         }
-                        CancelDraw();
+                        CancelDraw();Nocking=false;Nock=0;
                     }
                 } else if(intent.Strike is Technique attempt&&(!Guard||attempt==Technique.Bash)) BeginStrike(attempt,match);
             }
@@ -130,16 +158,27 @@ namespace KnightVsArcher
             if(Energy<14)max*=.76f;
             if(Attack.HasValue)max*=Attack==Technique.Running?.80f:.28f;
             if(Guard)max*=.54f;
-            if(Drawing)max*=.53f;
+            if(Drawing)max*=.64f;
+            else if(Aiming)max*=.77f;
             if(Swap>0)max*=.7f;
             if(Side==Side.Archer&&Bow)max*=1-.26f*Mathf.Max(0,-Vector3.Dot(Facing,intent.Move));
             Vector3 desired=Stagger>0?Vector3.zero:intent.Move*max;
             if(DodgeLeft>0){DodgeAge+=dt;desired=dodgeVector*(Roll?7.85f:6.45f)*(.68f+DodgeLeft*1.1f);}
-            Vector3 v=Body.linearVelocity;
-            Vector3 next=Vector3.Lerp(DuelRules.Flat(v),desired,1-Mathf.Exp(-dt*(Stagger>0?4:DodgeLeft>0?21:9.5f)));
+            if(!Grounded&&Stagger==0)desired=Vector3.Lerp(DuelRules.Flat(v),desired,intent.Move.sqrMagnitude>.01f?.50f:.055f);
+            Vector3 next=Vector3.Lerp(DuelRules.Flat(v),desired,1-Mathf.Exp(-dt*(Stagger>0?4:DodgeLeft>0?21:Grounded?10.8f:6.7f)));
             Body.linearVelocity=new Vector3(next.x,v.y,next.z);
-            StepCycle+=next.magnitude*dt*3.8f;
+            Motion=next;
+            if(next.sqrMagnitude>.06f)TravelYaw=DuelRules.Yaw(next);
+            if(Grounded&&DodgeLeft<=0)StepCycle+=next.magnitude*dt*Mathf.PI*2/DuelGait.CycleLength(next.magnitude);
             UpdateHitboxes();
+        }
+
+        private bool CheckGround()
+        {
+            int count=Physics.SphereCastNonAlloc(Position+Vector3.up*.28f,.193f,Vector3.down,groundProbe,.139f,~0,QueryTriggerInteraction.Ignore);
+            for(int i=0;i<count;i++)
+                if(!groundProbe[i].rigidbody&&groundProbe[i].normal.y>.53f)return true;
+            return false;
         }
 
         private void BeginStrike(Technique requested,DuelGame match)
@@ -209,7 +248,7 @@ namespace KnightVsArcher
             int dealt=Mathf.RoundToInt(Mathf.Min(Health,Mathf.Max(1,amount)));
             Health-=dealt;
             if(Health<=0&&friendly)Health=MaxHealth;
-            Recoil=.26f;Stagger=Mathf.Max(Stagger,force>.65f?.36f:.18f);Attack=null;CancelDraw();
+            Recoil=.26f;Stagger=Mathf.Max(Stagger,force>.65f?.36f:.18f);Attack=null;CancelDraw();Nock=0;Nocking=false;suppressDraw=true;
             Nudge(Position-from,force*3.8f);
             if(Dead){ Death=.001f; if(shieldCollider)shieldCollider.enabled=false; }
             return dealt;

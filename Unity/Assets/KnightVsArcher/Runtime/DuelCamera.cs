@@ -42,8 +42,9 @@ namespace KnightVsArcher
         public void Impact(float amount)=>kick=Mathf.Max(kick,amount);
         public void Mouse(float dx,float dy)
         {
-            Yaw+=dx*2.1f*game.Settings.sensitivity;
-            Pitch=Mathf.Clamp(Pitch-dy*2.1f*game.Settings.sensitivity,-64,64);
+            float rate=2.1f*game.Settings.sensitivity*(Aiming?game.Settings.aimSensitivity:1);
+            Yaw+=dx*rate;
+            Pitch=Mathf.Clamp(Pitch-dy*rate,-64,64);
         }
         private Vector3 Direction()=>Quaternion.Euler(Pitch,Yaw,0)*Vector3.forward;
         public Vector3 Aim(Fighter u,Fighter e)

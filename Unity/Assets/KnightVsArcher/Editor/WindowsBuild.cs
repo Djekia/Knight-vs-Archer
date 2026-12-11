@@ -29,7 +29,7 @@ namespace KnightVsArcher
             EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(scenePath,true)};
             PlayerSettings.productName="Knight vs Archer";
             PlayerSettings.companyName="Knight vs Archer";
-            PlayerSettings.bundleVersion="1.0.0";
+            PlayerSettings.bundleVersion="1.1.0";
             PlayerSettings.defaultScreenWidth=1280;
             PlayerSettings.defaultScreenHeight=800;
             PlayerSettings.fullScreenMode=FullScreenMode.Windowed;
@@ -44,7 +44,7 @@ namespace KnightVsArcher
         public static void Build()
         {
             Prepare();
-            const string folder="Builds/Windows";
+            const string folder="Builds/Windows-1.1";
             Directory.CreateDirectory(folder);
             BuildReport report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{
                 scenes=new[]{scenePath},target=BuildTarget.StandaloneWindows64,

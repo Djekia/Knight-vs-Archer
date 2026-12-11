@@ -8,9 +8,9 @@ namespace KnightVsArcher
     {
         private readonly struct Pose
         {
-            public readonly Vector3 Position,Aim;
-            public readonly float Yaw,Health,Energy,Shield,Draw,GuardBlend,Dodge,DodgeAge,Step,Death,Swing,Recoil,Release,Swap;
-            public readonly bool Guard,Bow,Sprint,Roll,Drawing;
+            public readonly Vector3 Position,Aim,Motion;
+            public readonly float Yaw,Health,Energy,Shield,Draw,GuardBlend,Dodge,DodgeAge,Step,Death,Swing,Recoil,Release,Swap,AirVelocity,Land,AimBlend,Nock,LastDraw;
+            public readonly bool Guard,Bow,Sprint,Roll,Drawing,Grounded,Nocking;
             public readonly int Ammo;
             public readonly Technique? Attack;
             public readonly float AttackYaw;
@@ -19,6 +19,7 @@ namespace KnightVsArcher
                 Position=f.transform.position;Aim=f.Aim;Yaw=f.Yaw;Health=f.Health;Energy=f.Energy;Shield=f.Shield;Draw=f.Draw;GuardBlend=f.GuardBlend;
                 Dodge=f.DodgeLeft;DodgeAge=f.DodgeAge;Step=f.StepCycle;Death=f.Death;Swing=f.AttackTime;Guard=f.Guard;Bow=f.Bow;Sprint=f.Sprint;Roll=f.Roll;
                 Drawing=f.Drawing;Ammo=f.Ammo;Attack=f.Attack;AttackYaw=f.AttackYaw;Recoil=f.Recoil;Release=f.Release;Swap=f.Swap;
+                Motion=f.Motion;Grounded=f.Grounded;AirVelocity=f.AirVelocity;Land=f.Land;AimBlend=f.AimBlend;Nock=f.Nock;Nocking=f.Nocking;LastDraw=f.LastDraw;
             }
             public void Apply(Pose b,float f,Fighter unit,float clock)
             {
@@ -32,6 +33,8 @@ namespace KnightVsArcher
                 unit.Attack=Attack;
                 unit.AttackTime=Attack==b.Attack?Mathf.Lerp(Swing,b.Swing,f):Swing;unit.AttackYaw=AttackYaw;
                 unit.Guard=Guard;unit.Bow=Bow;unit.Sprint=Sprint;unit.Roll=Roll;unit.Drawing=Drawing;unit.Ammo=Ammo;unit.Recoil=Recoil;unit.Release=Release;unit.Swap=Swap;
+                unit.Motion=Vector3.Lerp(Motion,b.Motion,f);unit.Grounded=Grounded;unit.AirVelocity=Mathf.Lerp(AirVelocity,b.AirVelocity,f);
+                unit.Land=Mathf.Lerp(Land,b.Land,f);unit.AimBlend=Mathf.Lerp(AimBlend,b.AimBlend,f);unit.Nock=Mathf.Lerp(Nock,b.Nock,f);unit.Nocking=Nocking;unit.LastDraw=LastDraw;
                 unit.Model.Pose(unit,false,clock);
             }
         }

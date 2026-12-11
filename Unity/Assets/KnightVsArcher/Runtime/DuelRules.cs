@@ -12,7 +12,7 @@ namespace KnightVsArcher
     public enum Region { Head, Torso, Arm, Leg, Shield }
     public enum Weather { Sunny, Cloudy, Rain, Fog }
     public enum Daylight { Day, Dusk, Night }
-    public enum Button { Forward, Back, Left, Right, Sprint, Dodge, Attack, Guard, Vertical, Diagonal, Thrust, Heavy, Quick, Bash, Switch, Camera, Slow, Pause, Reset, Target, Arrow, Rise, Descend }
+    public enum Button { Forward, Back, Left, Right, Sprint, Dodge, Attack, Guard, Vertical, Diagonal, Thrust, Heavy, Quick, Bash, Switch, Camera, Slow, Pause, Reset, Target, Arrow, Rise, Descend, Jump, CancelDraw }
 
     [Serializable]
     public class DuelSettings
@@ -22,6 +22,7 @@ namespace KnightVsArcher
         public int knightHealth=150, archerHealth=100, knightStamina=100, archerStamina=120;
         public float recovery=1, damage=1, slow=.3f, sensitivity=1, cameraDistance=4.4f, fov=66, shake=.5f;
         public float master=.7f, music=.22f, combat=.8f, ambience=.32f, resolution=1, particles=.8f;
+        public float aimSensitivity=.58f;
         public bool friendly=true, fps, fog=true, contact=true, blur, firstPerson, shadows=true, antialias=true;
         public Side role=Side.Knight;
         public Venue venue=Venue.CastleCourtyard;
@@ -29,14 +30,28 @@ namespace KnightVsArcher
         public Weather weather=Weather.Cloudy;
         public Daylight daylight=Daylight.Day;
         public KeyCode[] bindings=StandardKeys();
-        public static KeyCode[] StandardKeys() => new[] { KeyCode.W,KeyCode.S,KeyCode.A,KeyCode.D,KeyCode.LeftShift,KeyCode.Space,KeyCode.Mouse0,KeyCode.Mouse1,
-            KeyCode.Alpha1,KeyCode.Alpha2,KeyCode.Alpha3,KeyCode.Alpha4,KeyCode.Alpha5,KeyCode.F,KeyCode.Q,KeyCode.C,KeyCode.V,KeyCode.Escape,KeyCode.R,KeyCode.T,KeyCode.X,KeyCode.E,KeyCode.Z };
+        public static KeyCode[] StandardKeys() => new[] { KeyCode.W,KeyCode.S,KeyCode.A,KeyCode.D,KeyCode.LeftShift,KeyCode.LeftControl,KeyCode.Mouse0,KeyCode.Mouse1,
+            KeyCode.Alpha1,KeyCode.Alpha2,KeyCode.Alpha3,KeyCode.Alpha4,KeyCode.Alpha5,KeyCode.F,KeyCode.Q,KeyCode.C,KeyCode.V,KeyCode.Escape,KeyCode.R,KeyCode.T,KeyCode.X,KeyCode.E,KeyCode.Z,
+            KeyCode.Space,KeyCode.G };
+        public static KeyCode[] MigrateKeys(KeyCode[] saved)
+        {
+            var defaults=StandardKeys();
+            if(saved==null||saved.Length>=defaults.Length)return saved?.Length==defaults.Length?saved:defaults;
+            Array.Copy(saved,defaults,saved.Length);
+            if(defaults[(int)Button.Dodge]==KeyCode.Space)defaults[(int)Button.Dodge]=KeyCode.LeftControl;
+            foreach(Button added in new[]{Button.Jump,Button.CancelDraw})
+                for(int i=0;i<saved.Length;i++)if(defaults[i]==defaults[(int)added]){
+                    defaults[(int)added]=Array.Find(new[]{KeyCode.LeftAlt,KeyCode.RightControl,KeyCode.H,KeyCode.J},k=>Array.IndexOf(defaults,k)<0);
+                    break;
+                }
+            return defaults;
+        }
         public static DuelSettings Read()
         {
             var value=new DuelSettings();
             try { JsonUtility.FromJsonOverwrite(PlayerPrefs.GetString("KVA-settings-v1","{}"),value); }
             catch (ArgumentException) { value=new DuelSettings(); }
-            if(value.bindings==null||value.bindings.Length!=StandardKeys().Length) value.bindings=StandardKeys();
+            value.bindings=MigrateKeys(value.bindings);
             if(value.distance!=5&&value.distance!=15&&value.distance!=20) value.distance=15;
             return value;
         }
@@ -94,7 +109,7 @@ namespace KnightVsArcher
     {
         public Vector3 Move, Aim;
         public float Yaw;
-        public bool Sprint, Guard, Dodge, Draw, Release, Swap;
+        public bool Sprint, Guard, Dodge, Draw, Release, Swap, Jump, AimHeld, CancelDraw;
         public Technique? Strike;
     }
     public struct RoundStats

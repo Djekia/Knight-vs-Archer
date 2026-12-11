@@ -66,11 +66,13 @@ namespace KnightVsArcher
         private DuelBrain knightBrain,archerBrain;
         private DuelInterface hud;
         private DuelPost post;
+        private ArmoryDisplay armory;
         private bool automated;
+        internal Intent? TestKnight,TestArcher;
         private ScreenState previousState;
         private float finishWall,lastCapture,visualClock,playhead,tapeOrigin;
         private int replayFrame;
-        private bool queuedDodge,queuedSwap,queuedRelease;
+        private bool queuedDodge,queuedSwap,queuedRelease,queuedJump,queuedCancelDraw;
         private Technique? queuedAttack;
         private readonly List<Projectile> projectiles=new();
         private readonly List<DuelSnapshot> tape=new();
@@ -103,14 +105,20 @@ namespace KnightVsArcher
             State=ScreenState.Menu;
             Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
             automated=Array.Exists(Environment.GetCommandLineArgs(),value=>value=="-kva-smoke");
+            if(!automated&&SystemInfo.graphicsDeviceType!=UnityEngine.Rendering.GraphicsDeviceType.Null){
+                armory=new ArmoryDisplay(transform,cam,Settings);
+                armory.Show();
+            }
             if(automated)gameObject.AddComponent<DuelSmoke>();
             else if(Array.Exists(Environment.GetCommandLineArgs(),value=>value=="-kva-gallery"))gameObject.AddComponent<DuelGallery>();
         }
 
         public void StartDuel(Side side,bool training=false,bool series=false,bool preserveRules=false)
         {
+            armory?.Hide();
             if(!series){ KnightScore=0;ArcherScore=0;RoundNumber=1; Stationary=training; }
             Role=side; Training=training; Ended=false; Slow=false; Winner=null;
+            TestKnight=TestArcher=null;
             if(!preserveRules||Rules==null)Rules=Settings.Snapshot();
             Clock=finishWall=lastCapture=visualClock=Flash=0;LastImpactUntil=0;knightStep=archerStep=0;
             tape.Clear();numbers.Clear();projectiles.Clear();ClearQueue();
@@ -155,6 +163,8 @@ namespace KnightVsArcher
             post.enabled=false;
             FreeCursor();ClearQueue();
             if(matchRoot)matchRoot.gameObject.SetActive(false);
+            if(Arena!=null)Arena.Root.gameObject.SetActive(false);
+            armory?.Show();
         }
         public void MenuSettings()
         {
@@ -207,7 +217,7 @@ namespace KnightVsArcher
         }
         public void ShowToast(string text,float duration=2){Toast=text;ToastUntil=Time.unscaledTime+duration;}
         private void ShowCall(string text,float duration){Announcement=text;AnnounceUntil=Time.unscaledTime+duration;}
-        private void ClearQueue(){queuedDodge=queuedSwap=queuedRelease=false;queuedAttack=null;}
+        private void ClearQueue(){queuedDodge=queuedSwap=queuedRelease=queuedJump=queuedCancelDraw=false;queuedAttack=null;}
         private bool Down(Button key)=>Input.GetKeyDown(Settings.Key(key));
         private bool Held(Button key)=>Input.GetKey(Settings.Key(key));
 
@@ -237,10 +247,11 @@ namespace KnightVsArcher
             if(Down(Button.Arrow)){View.Arrow();LockCursor();}
             if(Down(Button.Slow)){Slow=!Slow;ApplyTime();ShowToast(Slow?"Slow motion":"Normal speed");}
             if(Down(Button.Target)&&Role==Side.Knight){View.Lock=!View.Lock;ShowToast(View.Lock?"Target locked":"Target unlocked");}
+            View.Aiming=Role==Side.Archer&&Archer.Bow&&Held(Button.Guard);
             if(Cursor.lockState==CursorLockMode.Locked)View.Mouse(Input.GetAxisRaw("Mouse X"),Input.GetAxisRaw("Mouse Y"));
             if(Role==Side.Spectator)return;
-            View.Aiming=Role==Side.Archer&&Archer.Bow&&Held(Button.Guard);
             queuedDodge|=Down(Button.Dodge);queuedSwap|=Down(Button.Switch);
+            queuedJump|=Down(Button.Jump);queuedCancelDraw|=Down(Button.CancelDraw);
             queuedRelease|=Input.GetKeyUp(Settings.Key(Button.Attack));
             if(Down(Button.Vertical))queuedAttack=Technique.Vertical;
             else if(Down(Button.Diagonal))queuedAttack=Technique.Diagonal;
@@ -267,7 +278,8 @@ namespace KnightVsArcher
         {
             float yaw=Role==Side.Knight&&View.Lock?DuelRules.Yaw(other.Position-unit.Position):View.Yaw;
             return new Intent{Move=MoveVector(yaw),Aim=View.Aim(unit,other),Yaw=yaw,Sprint=Held(Button.Sprint),Guard=Held(Button.Guard),
-                Draw=Held(Button.Attack)&&!queuedRelease,Release=queuedRelease,Swap=queuedSwap,Dodge=queuedDodge,Strike=queuedAttack};
+                Draw=Held(Button.Attack)&&!queuedRelease,Release=queuedRelease,Swap=queuedSwap,Dodge=queuedDodge,Strike=queuedAttack,
+                Jump=queuedJump,AimHeld=Role==Side.Archer&&unit.Bow&&Held(Button.Guard),CancelDraw=queuedCancelDraw};
         }
         private void FixedUpdate()
         {
@@ -285,6 +297,7 @@ namespace KnightVsArcher
             Clock+=dt;
             Intent a=Role==Side.Knight?Human(Knight,Archer):knightBrain.Choose(this,Knight,Archer,Training&&Stationary);
             Intent b=Role==Side.Archer?Human(Archer,Knight):archerBrain.Choose(this,Archer,Knight,Training&&Stationary);
+            if(automated){a=TestKnight??a;b=TestArcher??b;}
             ClearQueue();
             Knight.Simulate(a,dt,this);Archer.Simulate(b,dt,this);
             Physics.SyncTransforms();
@@ -299,7 +312,7 @@ namespace KnightVsArcher
         }
         private void Foot(Fighter u,ref float last)
         {
-            if(u.StepCycle>last+Mathf.PI&&u.Velocity.sqrMagnitude>1.85f){
+            if(u.Grounded&&u.StepCycle>last+Mathf.PI&&u.Velocity.sqrMagnitude>1.85f){
                 last=u.StepCycle;Audio.Play("step",u.Side==Role?.88f:.45f);
                 if(u.Sprint)Fx(u.Position+Vector3.up*.02f,false,4);
             }
@@ -395,8 +408,9 @@ namespace KnightVsArcher
             trail.receiveShadows=false;
             Vector3 v=shooter.Aim.normalized*DuelRules.Speed(shooter.Draw);
             if(v.sqrMagnitude<1)v=shooter.Facing*DuelRules.Speed(shooter.Draw);
-            node.SetPositionAndRotation(shooter.BowOrigin,Quaternion.LookRotation(v));
-            projectiles.Add(new Projectile{Owner=shooter,Visual=node,Trail=trail,Position=shooter.BowOrigin,Velocity=v});
+            Vector3 origin=shooter.BowOrigin;
+            node.SetPositionAndRotation(origin,Quaternion.LookRotation(v));
+            projectiles.Add(new Projectile{Owner=shooter,Visual=node,Trail=trail,Position=origin,Velocity=v});
             Audio.Play("release",shooter.Side==Role?1:.7f);
         }
         public Projectile FlyingArrow()
@@ -526,6 +540,10 @@ namespace KnightVsArcher
         }
         private void LateUpdate()
         {
+            if(State==ScreenState.Menu||State==ScreenState.Settings&&SettingsFromMenu){
+                armory?.Tick(Time.unscaledTime);
+                return;
+            }
             if(Arena==null||!matchRoot||!matchRoot.gameObject.activeSelf)return;
             if(State is ScreenState.Match or ScreenState.Finish or ScreenState.Replay){
                 Vector3 fly=Vector3.zero;
