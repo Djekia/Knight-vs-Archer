@@ -49,7 +49,7 @@ namespace KnightVsArcher
             }
             PrepareImpact("SwordMetal.mp3");
             PrepareImpact("PollaxeHit.wav");
-            PlayerSettings.bundleVersion="1.6.0";
+            PlayerSettings.bundleVersion="1.6.1";
             PlayerSettings.defaultScreenWidth=1280;
             PlayerSettings.defaultScreenHeight=800;
             PlayerSettings.fullScreenMode=FullScreenMode.Windowed;
@@ -64,7 +64,7 @@ namespace KnightVsArcher
         public static void Build()
         {
             Prepare();
-            const string folder="Builds/Windows-1.6.0";
+            const string folder="Builds/Windows-1.6.1";
             Directory.CreateDirectory(folder);
             BuildReport report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{
                 scenes=new[]{scenePath},target=BuildTarget.StandaloneWindows64,

@@ -81,6 +81,15 @@ namespace KnightVsArcher
         private float finishWall,lastCapture,visualClock,playhead,tapeOrigin;
         private int replayFrame;
         private bool queuedDodge,queuedSwap,queuedRelease,queuedJump,queuedCancelDraw;
+        private bool drawHeld,drawPressed;
+        // Keep all edges in Update. A physics step can run before the frame's
+        // button-up event, or several frames can pass before a physics step.
+        internal void SampleDraw(bool held,bool down,bool up)
+        {
+            drawPressed|=down;
+            queuedRelease|=up||(drawHeld&&!held);
+            drawHeld=held;
+        }
         private Technique? queuedAttack;
         public Line SelectedLine {get;private set;}
         private Vector2 gesture;
@@ -168,7 +177,7 @@ namespace KnightVsArcher
             Side rightSide=side==Side.Archer?Side.Archer:rival;
             if(Left!=null&&(Left.Side!=leftSide||Right.Side!=rightSide))series=false;
             if(!series){ LeftScore=0;RightScore=0;RoundNumber=1; Stationary=training; }
-            SelectedLine=Line.Left;gesture=Vector2.zero;ContactUntil=0;
+            drawHeld=false;SelectedLine=Line.Left;gesture=Vector2.zero;ContactUntil=0;
             Role=side; Training=training; Ended=false; Slow=false; Winner=null;
             TestLeft=TestRight=null;
             Clock=finishWall=lastCapture=visualClock=Flash=0;LastImpactUntil=0;leftStep=rightStep=0;
@@ -242,6 +251,8 @@ namespace KnightVsArcher
         public void Pause()
         {
             if(State!=ScreenState.Match)return;
+            if(Controlled?.Bow==true)Controlled.CancelDraw();
+            drawHeld=false;
             State=ScreenState.Pause;Time.timeScale=0;FreeCursor();ClearQueue();
         }
         public void Resume()
@@ -288,7 +299,7 @@ namespace KnightVsArcher
         }
         public void ShowToast(string text,float duration=2){Toast=text;ToastUntil=Time.unscaledTime+duration;}
         private void ShowCall(string text,float duration){Announcement=text;AnnounceUntil=Time.unscaledTime+duration;}
-        private void ClearQueue(){queuedDodge=queuedSwap=queuedRelease=queuedJump=queuedCancelDraw=false;queuedAttack=null;}
+        private void ClearQueue(){drawPressed=false;queuedDodge=queuedSwap=queuedRelease=queuedJump=queuedCancelDraw=false;queuedAttack=null;}
         private bool Down(Button key)=>Input.GetKeyDown(Settings.Key(key));
         private bool Held(Button key)=>Input.GetKey(Settings.Key(key));
 
@@ -337,7 +348,14 @@ namespace KnightVsArcher
             if(Role==Side.Spectator)return;
             queuedDodge|=Down(Button.Dodge);queuedSwap|=Down(Button.Switch);
             queuedJump|=Down(Button.Jump);queuedCancelDraw|=Down(Button.CancelDraw);
-            queuedRelease|=Input.GetKeyUp(Settings.Key(Button.Attack));
+            if(Controlled?.Bow==true){
+                KeyCode attack=Settings.Key(Button.Attack);
+                int mouse=(int)attack-(int)KeyCode.Mouse0;
+                if(mouse>=0&&mouse<=6)
+                    SampleDraw(Input.GetMouseButton(mouse),Input.GetMouseButtonDown(mouse),Input.GetMouseButtonUp(mouse));
+                else SampleDraw(Input.GetKey(attack),Input.GetKeyDown(attack),Input.GetKeyUp(attack));
+                if(drawPressed&&Controlled.Ammo==0)ShowToast("No arrows left",.75f);
+            }else drawHeld=false;
             if(Down(Button.Vertical))queuedAttack=Technique.Vertical;
             else if(Down(Button.Diagonal))queuedAttack=Technique.Diagonal;
             else if(Down(Button.Thrust))queuedAttack=Technique.Thrust;
@@ -365,7 +383,7 @@ namespace KnightVsArcher
         {
             float yaw=View.Lock?DuelRules.Yaw(other.Position-unit.Position):View.Yaw;
             return new Intent{Walk=Held(Button.Walk),GuardLine=SelectedLine,Move=MoveVector(yaw),Orbit=View.Lock,Aim=View.Aim(unit,other),Yaw=yaw,Sprint=Held(Button.Sprint),Guard=Held(Button.Guard),
-                Draw=Held(Button.Attack)&&!queuedRelease,Release=queuedRelease,Swap=queuedSwap,Dodge=queuedDodge,Strike=queuedAttack,
+                Draw=unit.Bow&&(drawHeld||drawPressed),Release=unit.Bow&&queuedRelease,Swap=queuedSwap,Dodge=queuedDodge,Strike=queuedAttack,
                 Jump=queuedJump,AimHeld=Role==Side.Archer&&unit.Bow&&Held(Button.Guard),CancelDraw=queuedCancelDraw};
         }
         private void FixedUpdate()
@@ -460,6 +478,13 @@ namespace KnightVsArcher
                     if(!TryOverlap(p,.071f,defender,out path))continue;
                 if(!found||path.Part==Region.Shield){best=path;found=true;blocked=path.Part==Region.Shield;}
             }
+            // In a clinch the outer segment can already be beyond the target.
+            // Test the inside of the swing once it travels through the centre.
+            float phase=(attacker.AttackTime-move.Wind)/move.Active;
+            if(!blocked&&phase>=.30f&&phase<=.70f&&
+                InsideContact(attacker,defender,hand,tip,out var inner)&&(!found||inner.Part==Region.Shield)){
+                best=inner;found=true;blocked=inner.Part==Region.Shield;
+            }
             if(!found)return;
             Vector3 origin=attacker.Position+Vector3.up*1.32f;
             if(WorldCast(origin,best.Point-origin,.024f,out _))return;
@@ -494,6 +519,30 @@ namespace KnightVsArcher
             attacker.Stats.Hits++;
             Deal(attacker,defender,amount,best.Point,force,style);
         }
+        private bool InsideContact(Fighter attacker,Fighter defender,Vector3 near,Vector3 tip,out Hit contact)
+        {
+            contact=default;
+            Vector3 delta=DuelRules.Flat(defender.Position-attacker.Position);
+            if(delta.sqrMagnitude>1.08f*1.08f||Vector3.Dot(attacker.Facing,delta.normalized)<.60f)return false;
+            Vector3 sweep=DuelRules.Flat((near+tip)*.5f-attacker.Position).normalized;
+            if(Vector3.Dot(sweep,delta.normalized)<.66f)return false;
+            Vector3 start=attacker.Position+Vector3.up*Mathf.Clamp(near.y-attacker.Position.y,.94f,1.52f);
+            Vector3 end=start+sweep*.80f;
+            int count=Physics.OverlapCapsuleNonAlloc(start,end,.09f,overlap,~0,QueryTriggerInteraction.Collide);
+            float best=float.PositiveInfinity;
+            for(int i=0;i<count;i++){
+                Collider col=overlap[i];
+                if(!defender.HitParts.TryGetValue(col,out Region part))continue;
+                if(part==Region.Shield&&Vector3.Dot(defender.Facing,delta)>=0)continue;
+                Vector3 point=col.ClosestPoint(start);
+                float distance=(point-start).sqrMagnitude;
+                if(part!=Region.Shield&&distance>=best)continue;
+                contact=new Hit{Point=point,Part=part,Normal=-sweep};
+                if(part==Region.Shield)return true;
+                best=distance;
+            }
+            return best<float.PositiveInfinity;
+        }
         private bool TryOverlap(Vector3 p,float radius,Fighter target,out Hit hit)
         {
             int count=Physics.OverlapSphereNonAlloc(p,radius,overlap,~0,QueryTriggerInteraction.Collide);
@@ -520,7 +569,10 @@ namespace KnightVsArcher
                 if(sample.distance>=best.Distance)continue;
                 if(target!=null&&target.HitParts.TryGetValue(sample.collider,out Region part)){
                     if(part==Region.Shield&&Vector3.Dot(delta,target.Facing)>0)continue;
-                    best=new Hit{Point=sample.point,Normal=sample.normal,Distance=sample.distance,Part=part};
+                    // Initial sphere overlaps report a zero contact point. Using it
+                    // for the obstruction check sends a ray into the arena floor.
+                    Vector3 point=sample.distance<=.00001f?sample.collider.ClosestPoint(from):sample.point;
+                    best=new Hit{Point=point,Normal=sample.normal,Distance=sample.distance,Part=part};
                 } else if(world&&!sample.collider.isTrigger&&sample.collider.attachedRigidbody!=Left.Body&&sample.collider.attachedRigidbody!=Right.Body)
                     best=new Hit{Point=sample.point,Normal=sample.normal,Distance=sample.distance,World=true};
             }

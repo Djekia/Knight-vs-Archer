@@ -149,12 +149,14 @@ namespace KnightVsArcher
                 g.StartDuel(side,true);
                 foreach(int sign in new[]{-1,1})foreach(Line line in System.Enum.GetValues(typeof(Line))){
                     if(!Orbit(g,side,line,sign,1.21f,null))yield break;
+                    if(!Orbit(g,side,line,sign,.72f,null))yield break;
                 }
                 if(!Orbit(g,side,Line.Left,1,3.6f,null))yield break;
                 yield return null;
             }
             g.Settings.opponent=OpponentChoice.Mercenary;
             g.StartDuel(Side.Knight,true);
+            if(!Orbit(g,Side.Knight,Line.Right,1,.74f,Line.Right))yield break;
             if(!Orbit(g,Side.Knight,Line.Right,-1,1.32f,Line.Right))yield break;
             if(!Orbit(g,Side.Knight,Line.Right,-1,1.32f,Line.Down))yield break;
             g.Left.Energy=5;
@@ -318,6 +320,17 @@ namespace KnightVsArcher
                 "Mercenary brace costs nine stamina and preserves damage"))yield break;
             merc.Hurt(10,g.Right.Position,.32f,false);
             if(!Check(!merc.Attack.HasValue,"Second hit interrupts the same swing"))yield break;
+            g.StartDuel(Side.Archer,true);
+            var ranger=g.Controlled;
+            g.SampleDraw(true,true,false);
+            for(int tick=0;tick<110;tick++)g.StepRound(.01f);
+            if(!Check(ranger.Draw>.95f&&ranger.Stats.Fired==0,"Player input stays drawn between render samples"))yield break;
+            g.SampleDraw(false,false,true);
+            for(int tick=0;tick<55;tick++)g.StepRound(.01f);
+            if(!Check(ranger.Stats.Fired==1&&!ranger.Drawing,"Sampled release fires exactly once"))yield break;
+            g.SampleDraw(true,true,false);g.SampleDraw(false,false,true);
+            for(int tick=0;tick<50;tick++)g.StepRound(.01f);
+            if(!Check(ranger.Stats.Fired==2,"Press and release between physics ticks produces one quick shot"))yield break;
             Debug.Log("KVA native smoke: PASS");
             Application.Quit(0);
         }
@@ -370,7 +383,7 @@ namespace KnightVsArcher
             bool damaged=unit.Stats.Hits==before+1&&target.Health<target.MaxHealth;
             bool valid=radius>3?unit.Stats.Hits==before&&!unit.AttackSpent:
                 guard==line?target.Riposte>0&&unit.Stats.Hits==before:damaged;
-            return Check(valid,$"Orbit {side} {line} sign {sign} radius {radius} guard {guard} hits {unit.Stats.Hits-before}");
+            return Check(valid,$"Orbit {side} {line} sign {sign} radius {radius} guard {guard} hits {unit.Stats.Hits-before} {unit.Attack} t={unit.AttackTime} spent={unit.AttackSpent} cue={g.Contact} yaw={unit.Yaw} hp={target.Health} clock={g.Clock}");
         }
         private static bool Check(bool passed,string name)
         {

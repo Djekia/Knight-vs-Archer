@@ -1,6 +1,6 @@
 # Knight vs Archer · Unity edition
 
-Open **Builds/Windows-1.6.0/Knight vs Archer.exe** to play. Keep the executable and its adjacent files together. This is a standalone Windows x64 Unity player.
+Open **Builds/Windows-1.6.1/Knight vs Archer.exe** to play. Keep the executable and its adjacent files together. This is a standalone Windows x64 Unity player.
 
 To edit the game, open this folder as a Unity project in **6000.6.8f1**. Open **Assets/KnightVsArcher/Scenes/Duel.unity** and press Play. To rebuild on Windows, use **Knight vs Archer → Build Windows** from the Unity editor menu.
 
@@ -30,7 +30,7 @@ Rest between exchanges to recover stamina. Standing still recovers 22 points per
 | W A S D | Move or circle a locked target |
 | Mouse flick while locked / arrow keys | Choose attack or guard direction |
 | Left mouse | Cut from the selected direction. Sprint forward with left selected for a running cut. Press during the riposte prompt to counter. |
-| Left mouse as Archer with bow | Hold to draw, release to fire |
+| Left mouse as Archer with bow | Hold to draw, release to fire. Tap for a light shot. Right mouse is optional for aiming. |
 | Right mouse | Raise shield, aim bow, or parry with short sword |
 | G | Cancel a bow draw or feint during the first 78% of a melee wind-up, except counters and running attacks |
 | 1 / 2 / 3 / 4 / 5 | Vertical, diagonal, thrust, heavy, and quick attacks |
@@ -76,7 +76,7 @@ The two recordings live under `Assets/KnightVsArcher/Resources/CombatAudio/`. Th
 ## Native smoke test
 
 ```powershell
-& '.\Builds\Windows-1.6.0\Knight vs Archer.exe' -batchmode -nographics -kva-smoke -logFile "$env:TEMP\kva-native-smoke.log"
+& '.\Builds\Windows-1.6.1\Knight vs Archer.exe' -batchmode -nographics -kva-smoke -logFile "$env:TEMP\kva-native-smoke.log"
 ```
 
 The test covers all three fighters (including the Archer's generated skinned rig), pollaxe active frames and parries, selectable opponents, jumping, bow draw and release, AI combat, results, and replay. It reports pass or failure to the log and exits automatically.

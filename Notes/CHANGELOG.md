@@ -4,6 +4,12 @@ tags: [knight-vs-archer, changelog]
 
 # Knight vs Archer changelog
 
+## 1.6.1 – 2026-12-12
+
+- Fixed missed hits in a clinch when a swing begins inside a hitbox. Close swings check the inner arc and respect cover, parries, dodges and shields.
+- Fixed dropped bow releases between physics steps. Hold left mouse to draw and release to shoot. A tap fires a light shot once the arrow is ready.
+- Reduced health and stamina panels, timer, equipment label and key hints. Added a compact draw indicator.
+
 ## 1.6.0 – 2026-12-12
 
 - Reworked the gait cycle with opposing arm swing, heel contact, toe roll, knee recovery, hip sway and speed-dependent stride length. Hold Left Alt for a measured walk.

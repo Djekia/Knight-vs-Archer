@@ -37,7 +37,7 @@ namespace KnightVsArcher
         public readonly Dictionary<Collider,Region> HitParts=new();
         private Vector3 dodgeVector;
         private float restDelay, jumpBuffer, ledgeGrace;
-        private bool suppressDraw;
+        private bool suppressDraw,quickRelease;
         private Technique? bufferedStrike;
         private float bufferRemaining, guardAge;
         public bool TimedGuard=>Guard&&guardAge<=.18f;
@@ -108,7 +108,7 @@ namespace KnightVsArcher
             if(Energy<cost){LowEnergyUntil=Time.unscaledTime+.55f;return false;}
             Energy-=cost;restDelay=.62f;return true;
         }
-        public void CancelDraw() { Drawing=false; Draw=0; }
+        public void CancelDraw() { Drawing=Nocking=quickRelease=false; Draw=Nock=0; }
         public void Nudge(Vector3 direction,float amount)=>Body.AddForce(DuelRules.Flat(direction).normalized*amount,ForceMode.VelocityChange);
 
         public void Simulate(Intent intent,float dt,DuelGame match)
@@ -138,9 +138,10 @@ namespace KnightVsArcher
                     Strike attack=DuelRules.Move(Side,active);
                     // Track the opponent during preparation, then commit to the swing.
                     if(AttackTime<attack.Wind+attack.Active){
-                        float limit=active==Technique.Running?104:73;
+                        bool clinch=intent.Orbit&&match.Range<1.10f;
+                        float limit=clinch?115:active==Technique.Running?104:73;
                         float goal=startYaw+Mathf.Clamp(Mathf.DeltaAngle(startYaw,intent.Yaw),-limit,limit);
-                        float speed=AttackTime<attack.Wind?325:105;
+                        float speed=AttackTime<attack.Wind?(clinch?435:325):(clinch?175:105);
                         Yaw=AttackYaw=Mathf.MoveTowardsAngle(AttackYaw,goal,dt*speed);
                     }else Yaw=Mathf.MoveTowardsAngle(Yaw,intent.Yaw,dt*415);
                 }else Yaw=Mathf.MoveTowardsAngle(Yaw,intent.Yaw,dt*560);
@@ -191,19 +192,23 @@ namespace KnightVsArcher
             AimBlend=Mathf.Lerp(AimBlend,Bow&&(Aiming||Drawing||Release>.035f)?1:0,1-Mathf.Exp(-dt*(Release>0?6:13)));
             if(canMove&&DodgeLeft==0&&!Attack.HasValue&&Swap==0) {
                 if(Bow) {
-                    if(intent.Draw&&!suppressDraw&&Cooldown==0&&Ammo>0&&Energy>3){
+                    // An early release finishes nocking for one low-power shot.
+                    if(match.Controlled==this&&intent.Release&&!suppressDraw&&(Drawing||intent.Draw))
+                        quickRelease=true;
+                    bool holding=(intent.Draw||quickRelease)&&!suppressDraw&&Cooldown==0&&Ammo>0&&Energy>3;
+                    if(holding){
                         Drawing=true;Nock=Mathf.Min(1,Nock+dt*5.6f);Nocking=Nock<.999f;
-                        if(!Nocking&&Draw>=1)Spend(dt*5);
+                        if(!Nocking&&Draw>=1&&Energy>4)Spend(Mathf.Min(Energy-4,dt*5));
                         if(!Nocking)Draw=Mathf.Min(1,Draw+dt/(Energy<20?1.42f:.91f));
                     }
-                    else if(Drawing||Nocking)
-                    {
-                        if(intent.Release&&Draw>.104f){
+                    bool loose=(quickRelease||intent.Release)&&Draw>.104f;
+                    if(!holding||loose){
+                        if(loose&&Drawing&&Ammo>0&&Cooldown==0){
                             LastDraw=Draw;
                             match.Loose(this);
                             Ammo--;Stats.Fired++;Cooldown=.43f;Release=.27f;Spend(Mathf.Min(8,Energy));
                         }
-                        CancelDraw();Nocking=false;Nock=0;
+                        CancelDraw();
                     }
                 } else if((intent.Strike??bufferedStrike) is Technique attempt){
                     bufferedStrike=null;
