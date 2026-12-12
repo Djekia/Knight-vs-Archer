@@ -4,6 +4,10 @@ tags: [knight-vs-archer, changelog]
 
 # Knight vs Archer changelog
 
+## Unreleased
+
+- Tracked the model sources the notes and build steps depend on: `Model Preview/rig_archer.py`, `Model Preview/Archer Generated/` (generators, blends, exports, previews) and `Model Preview/Mercenary.blend` with its reference renders. Local shortcuts (`*.lnk`) are ignored.
+
 ## 1.6.1 – 2026-12-12
 
 - Fixed missed hits in a clinch when a swing begins inside a hitbox. Close swings check the inner arc and respect cover, parries, dodges and shields.
