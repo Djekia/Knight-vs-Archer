@@ -310,7 +310,7 @@ namespace KnightVsArcher
             f.BladePose(f.AttackTime,out var hand,out var tip);
             if(!f.Attack.HasValue&&!f.Guard) {
                 var carrying=Figure.TransformPoint(gait.FreeHand(1));
-                float blend=gait.Motion*(f.Sprint?.56f:.36f);
+                float blend=gait.Motion*Mathf.Lerp(.50f,.74f,gait.Run);
                 var move=(carrying-hand)*blend;
                 hand+=move;tip+=move;
             }
@@ -325,6 +325,8 @@ namespace KnightVsArcher
             Vector3 left,right=Figure.InverseTransformPoint(hand);
             if(knight) {
                 f.ShieldPose(out var pivot,out float facing);
+                if(!f.Attack.HasValue&&f.GuardBlend<.45f)
+                    pivot+=root.forward*gait.FreeHand(0).z*.38f*gait.Motion+Vector3.up*gait.Pelvis*.5f;
                 if(f.Attack==Technique.Bash)pivot=Vector3.Lerp(hand,tip,.7f);
                 Shield.SetPositionAndRotation(pivot,Quaternion.Euler(f.Recoil*Mathf.Sin(clock*60)*18,facing,f.Shield<=0?-20:0));
                 if(f.Dead) {

@@ -37,7 +37,7 @@ namespace KnightVsArcher
             float sweepPhase=attack.Poke?phase:Mathf.SmoothStep(0,1,phase);
             Vector3 sweep=DuelRules.Axis(f.AttackYaw+Mathf.Lerp(attack.StartAngle,attack.EndAngle,sweepPhase));
             float height=Mathf.Lerp(attack.StartY,attack.EndY,sweepPhase);
-            float reach=attack.Poke?Mathf.Lerp(.25f,.60f,Mathf.Sin(phase*Mathf.PI*.84f)):.41f;
+            float reach=attack.Poke?Mathf.Lerp(.29f,.68f,Mathf.Sin(phase*Mathf.PI*.84f)):style==Technique.Running?.57f:.48f;
             float heldHeight=Mathf.Clamp(1.04f+(height-1.19f)*.35f,.87f,1.45f);
             Vector3 hand=f.Position+right*(attack.Poke?.17f:.15f)+sweep*reach+Vector3.up*heldHeight;
             Vector3 tip=f.Position+sweep*attack.Reach+Vector3.up*height;

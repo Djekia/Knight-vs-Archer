@@ -1,0 +1,12 @@
+Knight vs Archer | Music credits
+
+Medieval Dream (2022) and Medieval Story (2021) by Frank Schröter
+Licensed under Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Original recordings via Wikimedia Commons
+https://commons.wikimedia.org/wiki/File:Medieval_Dream_by_Frank_Schr%C3%B6ter.ogg
+https://commons.wikimedia.org/wiki/File:Medieval_Story_by_Frank_Schr%C3%B6ter.ogg
+
+Unity transcodes the stereo recordings for streaming. The game loops them,
+crossfades between them, and adjusts volume during play.

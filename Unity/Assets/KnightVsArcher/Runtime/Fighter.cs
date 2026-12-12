@@ -17,7 +17,8 @@ namespace KnightVsArcher
         public Vector3 Motion;
         public Technique? Attack;
         public float AttackTime, AttackYaw;
-        public bool AttackSpent;
+        public bool AttackSpent,Feinting;
+        public bool Braced {get;private set;}
         public Line GuardLine;
         internal Vector3 LastNear,LastFar,LastTarget;
         private float startYaw;
@@ -50,7 +51,7 @@ namespace KnightVsArcher
         }
         private readonly RaycastHit[] groundProbe=new RaycastHit[8];
         private Collider shieldCollider;
-        private readonly List<Transform> upperHitboxes=new();
+        private readonly List<Transform> upperHitboxes=new(),legs=new();
 
         public void Bind(Side role,DuelSettings settings,FighterModel model)
         {
@@ -99,7 +100,7 @@ namespace KnightVsArcher
             var collider=node.AddComponent<SphereCollider>();
             collider.isTrigger=true;collider.radius=radius;
             HitParts.Add(collider,region);
-            if(region!=Region.Leg) upperHitboxes.Add(node.transform);
+            if(region!=Region.Leg)upperHitboxes.Add(node.transform);else legs.Add(node.transform);
         }
 
         public bool Spend(float cost)
@@ -118,7 +119,11 @@ namespace KnightVsArcher
             DodgeLeft=Mathf.Max(0,DodgeLeft-dt);restDelay=Mathf.Max(0,restDelay-dt);
             Vector3 v=Body.linearVelocity;
             bool contact=v.y<.33f&&CheckGround();
-            if(contact&&!Grounded&&AirVelocity < -1.15f)Land=Mathf.Clamp01(-AirVelocity/5.2f);
+            if(contact&&!Grounded&&AirVelocity < -1.15f){
+                Land=Mathf.Clamp01(-AirVelocity/5.2f);
+                match.Audio.SurfaceImpact("land",Position);
+                match.Fx(Position+Vector3.up*.03f,false,Mathf.RoundToInt(6*Land));
+            }
             Grounded=contact;
             AirVelocity=v.y;
             Land=Mathf.MoveTowards(Land,0,dt*4.4f);
@@ -143,7 +148,18 @@ namespace KnightVsArcher
             Body.MoveRotation(Quaternion.Euler(0,Yaw,0));
             if(intent.Aim.sqrMagnitude>.1f) Aim=intent.Aim.normalized;
             if(suppressDraw&&!intent.Draw)suppressDraw=false;
-            if(intent.CancelDraw){CancelDraw();suppressDraw=true;Nocking=false;Nock=0;}
+            if(intent.CancelDraw){
+                CancelDraw();suppressDraw=true;Nocking=false;Nock=0;
+                if(!Bow&&Attack is Technique move&&!Feinting&&move!=Technique.Counter&&move!=Technique.Running){
+                    var wind=DuelRules.Move(Side,move);
+                    if(AttackTime<wind.Wind*.78f){
+                        Feinting=AttackSpent=true;bufferedStrike=null;
+                        Energy=Mathf.Min(MaxEnergy,Energy+wind.Cost*.42f);
+                        match.Audio.SurfaceImpact("cloth",Position+Vector3.up);
+                        if(match.Controlled==this)match.ShowToast("Feint",.45f);
+                    }
+                }
+            }
             if(canMove&&intent.Swap&&Side==Side.Archer&&!Attack.HasValue&&Swap==0) {
                 Bow=!Bow;CancelDraw();Nocking=false;Nock=0;Swap=.34f;Cooldown=Mathf.Max(Cooldown,.29f);match.Audio.Play("equip");
             }
@@ -164,9 +180,10 @@ namespace KnightVsArcher
                 match.Fx(Position+Vector3.up*.07f,false,10);match.Audio.Play("step");
             }
             GuardBlend=Mathf.Lerp(GuardBlend,Guard?1:0,1-Mathf.Exp(-dt*20));
-            Sprint=canMove&&Grounded&&DodgeLeft==0&&!Attack.HasValue&&!Guard&&intent.Sprint&&!Drawing&&!intent.AimHeld&&intent.Move.sqrMagnitude>.05f&&Energy>10&&!Exhausted;
+            Sprint=!intent.Walk&&canMove&&Grounded&&DodgeLeft==0&&!Attack.HasValue&&!Guard&&intent.Sprint&&!Drawing&&!intent.AimHeld&&intent.Move.sqrMagnitude>.05f&&Energy>10&&!Exhausted;
             if(jumpBuffer>0&&ledgeGrace>0&&canMove&&DodgeLeft==0&&!Attack.HasValue&&Spend(Side switch {Side.Knight=>12,Side.Mercenary=>10,_=>8})){
                 v.y=Side switch {Side.Knight=>4.05f,Side.Mercenary=>4.41f,_=>4.72f};
+                match.Audio.SurfaceImpact("cloth",Position);
                 Grounded=false;AirVelocity=v.y;ledgeGrace=0;jumpBuffer=0;Land=0;
                 if(Side==Side.Knight){Guard=false;GuardBlend=Mathf.Min(.6f,GuardBlend);}
             }
@@ -197,13 +214,14 @@ namespace KnightVsArcher
             if(restDelay==0&&!Drawing&&!Attack.HasValue&&Stagger==0&&Grounded&&DodgeLeft==0)
                 Energy=Mathf.Min(MaxEnergy,Energy+dt*(Guard?3:intent.Move.sqrMagnitude>.05f?14:22)*match.Rules.recovery);
             float max=Side switch {Side.Knight=>Sprint?5.56f:3.41f,Side.Mercenary=>Sprint?6.0f:3.84f,_=>Sprint?6.55f:4.36f};
+            if(intent.Walk)max=Mathf.Min(max,1.54f);
             if(Exhausted)max*=.82f;
             if(Attack.HasValue)max*=Attack==Technique.Running?.80f:.28f;
             if(Guard)max*=.54f;
             if(Drawing)max*=.64f;
             else if(Aiming)max*=.77f;
             if(Swap>0)max*=.7f;
-            if(Side==Side.Archer&&Bow)max*=1-.26f*Mathf.Max(0,-Vector3.Dot(Facing,intent.Move));
+            if(Side==Side.Archer)max*=1-(Bow?.26f:.15f)*Mathf.Max(0,-Vector3.Dot(Facing,intent.Move));
             Vector3 desired=Stagger>0?Vector3.zero:intent.Move*max;
             if(DodgeLeft>0){DodgeAge+=dt;desired=dodgeVector*(Roll?7.85f:6.45f)*(.68f+DodgeLeft*1.1f);}
             if(!Grounded&&Stagger==0)desired=Vector3.Lerp(DuelRules.Flat(v),desired,intent.Move.sqrMagnitude>.01f?.50f:.055f);
@@ -224,7 +242,11 @@ namespace KnightVsArcher
             Body.linearVelocity=new Vector3(next.x,v.y,next.z);
             Motion=next;
             if(next.sqrMagnitude>.06f)TravelYaw=DuelRules.Yaw(next);
-            if(Grounded&&DodgeLeft<=0)StepCycle+=next.magnitude*dt*Mathf.PI*2/DuelGait.CycleLength(next.magnitude);
+            if(Grounded&&DodgeLeft<=0){
+                Vector3 actual=DuelRules.Flat(v);
+                float side=Vector3.Dot(actual.normalized,Vector3.Cross(Vector3.up,Facing));
+                StepCycle+=actual.magnitude*dt*Mathf.PI*2/DuelGait.CycleLength(actual.magnitude,side);
+            }
             UpdateHitboxes();
         }
 
@@ -247,7 +269,7 @@ namespace KnightVsArcher
             if(technique==Technique.Heavy&&Side==Side.Archer)technique=Technique.Diagonal;
             if(!Spend(DuelRules.Move(Side,technique).Cost))return;
             if(technique!=Technique.Running)Sprint=false;
-            Attack=technique;AttackTime=0;startYaw=AttackYaw=Yaw;AttackSpent=false;Guard=false;Riposte=0;
+            Braced=false;Feinting=false;Attack=technique;AttackTime=0;startYaw=AttackYaw=Yaw;AttackSpent=false;Guard=false;Riposte=0;
             if(technique==Technique.Running)Nudge(Facing,2.4f);
         }
 
@@ -297,9 +319,19 @@ namespace KnightVsArcher
         private void UpdateHitboxes()
         {
             float dip=Roll&&DodgeLeft>0?Mathf.Sin(Mathf.PI*Mathf.Clamp01(DodgeAge/.43f))*.37f:0;
+            DuelGait gait=DuelGait.Sample(this,transform);
+            for(int leg=0;leg<2;leg++){
+                float side=leg*2-1;
+                Vector3 hip=new(side*.144f+gait.Sway,.97f+gait.Pelvis,0);
+                DuelGait.Solve(hip,gait.Foot(leg),new Vector3(side*.11f,0,1),.44f,.44f,out var knee,out var ankle);
+                legs[leg*2].localPosition=Vector3.Lerp(hip,knee,.58f);
+                legs[leg*2+1].localPosition=Vector3.Lerp(knee,ankle,.53f);
+            }
             for(int i=0;i<upperHitboxes.Count;i++){
                 var t=upperHitboxes[i];
-                var p=t.localPosition;p.y=(i==0?1.87f:i==1?1.43f:i==2?1.10f:1.36f)-dip;
+                var p=t.localPosition;p.y=(i==0?1.87f:i==1?1.43f:i==2?1.10f:1.36f)-dip+gait.Pelvis;
+                p.x=gait.Sway+(i<3?0:i==3?-.34f:.34f);
+                p.z=(i==0?.78f:i==2?.10f:.38f)*Mathf.Sin(gait.Lean*Mathf.Deg2Rad);
                 t.localPosition=p;
             }
             if(shieldCollider){
@@ -320,7 +352,14 @@ namespace KnightVsArcher
             int dealt=Mathf.RoundToInt(Mathf.Min(Health,Mathf.Max(1,amount)));
             Health-=dealt;
             if(Health<=0&&friendly)Health=MaxHealth;
-            bufferedStrike=null;Riposte=0;Recoil=.26f;Stagger=Mathf.Max(Stagger,force>.65f?.36f:.18f);Attack=null;CancelDraw();Nock=0;Nocking=false;suppressDraw=true;
+            // A committed Mercenary can absorb one light interruption per swing.
+            // Damage still applies and the brace consumes stamina.
+            if(!Dead&&Side==Side.Mercenary&&Attack is Technique move&&!AttackSpent&&!Braced&&
+                force<=.65f&&AttackTime>=DuelRules.Move(Side,move).Wind*.45f&&Energy>=9){
+                Braced=true;Spend(9);Recoil=.095f;Nudge(Position-from,force);
+                return dealt;
+            }
+            Feinting=false;bufferedStrike=null;Riposte=0;Recoil=.26f;Stagger=Mathf.Max(Stagger,force>.65f?.36f:.18f);Attack=null;CancelDraw();Nock=0;Nocking=false;suppressDraw=true;
             Nudge(Position-from,force*3.8f);
             if(Dead){ Death=.001f; if(shieldCollider)shieldCollider.enabled=false; }
             return dealt;

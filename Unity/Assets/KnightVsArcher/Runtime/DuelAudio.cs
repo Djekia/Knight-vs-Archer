@@ -7,13 +7,16 @@ namespace KnightVsArcher
     public sealed class DuelAudio
     {
         private readonly Dictionary<string,AudioClip> sounds=new();
-        private readonly AudioSource combat,music,wind,step;
-        private readonly AudioSource[] impacts=new AudioSource[8];
+        private readonly AudioSource combat,music,battle,wind,step;
+        private float blend,duck,musicGain,atmosphere;
+        internal bool SongsLoaded=>music.clip&&battle.clip&&music.clip.length>120&&battle.clip.length>120;
+        private readonly AudioSource[] impacts=new AudioSource[16];
         private readonly AudioClip swordImpact,pollaxeImpact;
         private readonly int swordStart,pollaxeStart;
         private int nextImpact,variation;
         private float impactVolume;
-        private bool rain;
+        private bool rain,menuPaused,battlePaused;
+        internal string MusicStatus=>$"Menu {music.isPlaying} at {music.time:F2}s gain {music.volume:F3}, battle {battle.isPlaying} at {battle.time:F2}s gain {battle.volume:F3}";
         internal AudioClip LastMeleeClip {get;private set;}
         internal bool RecordedImpactsLoaded=>swordImpact&&pollaxeImpact;
         internal float PollaxeLeadIn=>pollaxeImpact?pollaxeStart/(float)pollaxeImpact.frequency:0;
@@ -23,6 +26,7 @@ namespace KnightVsArcher
             combat=root.gameObject.AddComponent<AudioSource>();
             step=root.gameObject.AddComponent<AudioSource>();
             music=root.gameObject.AddComponent<AudioSource>();
+            battle=root.gameObject.AddComponent<AudioSource>();
             wind=root.gameObject.AddComponent<AudioSource>();
             for(int i=0;i<impacts.Length;i++){
                 var source=DuelMeshes.Group("Impact voice "+(i+1),root).gameObject.AddComponent<AudioSource>();
@@ -32,7 +36,7 @@ namespace KnightVsArcher
                 source.rolloffMode=AudioRolloffMode.Logarithmic;
                 source.minDistance=3.2f;
                 source.maxDistance=45;
-                source.priority=88;
+                source.priority=88;source.reverbZoneMix=.28f;
                 impacts[i]=source;
             }
             swordImpact=Resources.Load<AudioClip>("CombatAudio/SwordMetal");
@@ -46,28 +50,62 @@ namespace KnightVsArcher
             sounds["steel"]=Clip("Steel hit",.32f,740,421,.35f,.43f,.27f);
             sounds["wood"]=Clip("Arrow hits timber",.16f,151,66,.53f,.44f,.18f);
             sounds["step"]=Clip("Boot on ground",.15f,92,53,.13f,.43f,.77f);
+            sounds["stone-step"]=Clip("Heel on stone",.126f,158,65,.21f,.39f,.66f);
+            sounds["earth-step"]=Clip("Boot on soil",.19f,86,41,.08f,.53f,.82f);
             sounds["equip"]=Clip("Gear swap",.29f,216,176,.14f,.50f,.14f);
             sounds["whoosh"]=Clip("Close arrow",.18f,710,120,.04f,.61f,.75f);
             sounds["finish"]=Clip("Round end",1.2f,146.83f,146.83f,.37f,0,.87f);
+            sounds["supply"]=Clip("Provisions",.49f,523,784,.28f,.024f,.27f);
+            sounds["snap"]=Clip("Guard snap",.26f,1156,1037,.23f,.15f,.81f);
+            sounds["land"]=Clip("Landing",.25f,96,39,.39f,.46f,.45f);
+            sounds["cloth"]=Clip("Cloth movement",.26f,168,82,.02f,.44f,.37f);
             sounds["wind"]=Bed("Wind",false);
             sounds["rain"]=Bed("Rain",true);
-            music.clip=Score();music.loop=true;music.Play();
+            music.clip=Resources.Load<AudioClip>("CombatAudio/MedievalDream");
+            battle.clip=Resources.Load<AudioClip>("CombatAudio/MedievalStory");
+            music.loop=battle.loop=true;
+            music.volume=battle.volume=0;
+            music.reverbZoneMix=battle.reverbZoneMix=wind.reverbZoneMix=0;
+            if(music.clip)music.Play();
             wind.loop=true;wind.clip=sounds["wind"];wind.Play();
         }
-        public void Apply(DuelSettings s)
+        public void Apply(DuelSettings s,Weather? weather=null)
         {
             AudioListener.volume=s.master;
-            music.volume=s.music*.63f;wind.volume=s.ambience*.53f;step.volume=s.ambience*.44f;
+            musicGain=s.music;atmosphere=s.ambience;wind.volume=atmosphere*.53f;step.volume=s.ambience*.44f;
             combat.volume=s.combat*.70f;impactVolume=s.combat*.76f;
-            if(rain!=(s.weather==Weather.Rain)){
+            if(rain!=((weather??s.weather)==Weather.Rain)){
                 rain=!rain;wind.clip=sounds[rain?"rain":"wind"];wind.Play();
             }
+        }
+        public void Mix(float dt,bool menu,bool quiet)
+        {
+            blend=Mathf.MoveTowards(blend,menu?0:1,dt*.67f);
+            duck=Mathf.MoveTowards(duck,quiet?.42f:0,dt*1.23f);
+            float gain=musicGain*(1-duck);
+            music.volume=gain*.56f*Mathf.Cos(blend*Mathf.PI*.5f);
+            battle.volume=gain*.64f*Mathf.Sin(blend*Mathf.PI*.5f);
+            wind.volume=atmosphere*(menu?.17f:rain?.57f:.46f);
+            if(menu&&blend==0&&battle.isPlaying){battle.Pause();battlePaused=true;}
+            if(!menu&&battle.clip&&!battle.isPlaying){
+                if(battlePaused)battle.UnPause();else battle.Play();
+                battlePaused=false;
+            }
+            if(!menu&&blend==1&&music.isPlaying){music.Pause();menuPaused=true;}
+            if(menu&&menuPaused){music.UnPause();menuPaused=false;}
         }
         public void Play(string key,float volume=1)
         {
             if(!sounds.TryGetValue(key,out AudioClip clip))return;
             var track=key=="step"?step:combat;
             track.PlayOneShot(clip,Mathf.Clamp01(volume));
+        }
+        public void Footfall(Vector3 sole,float speed,Venue venue,bool left)
+        {
+            bool stone=venue==Venue.CastleCourtyard||venue==Venue.AshenRuins;
+            float pace=Mathf.InverseLerp(1.45f,6,speed);
+            PlayAt(sounds[stone?"stone-step":"earth-step"],sole,.19f+pace*.28f,
+                pitch:(left?.93f:1.02f)+pace*.09f);
         }
         public void ClearImpacts()
         {
@@ -93,12 +131,16 @@ namespace KnightVsArcher
             float pitch=.95f+(variation++%7)*.017f;
             float gain=metal?.92f:axe?.83f:.72f;
             if(move==Technique.Heavy)gain+=.05f;
+            duck=.55f;
             LastMeleeClip=clip;
             PlayAt(clip,point,gain,offset,pitch);
         }
         public void SurfaceImpact(string key,Vector3 point)
         {
-            if(sounds.TryGetValue(key,out AudioClip clip))PlayAt(clip,point,.72f);
+            if(sounds.TryGetValue(key,out AudioClip clip)){
+                duck=Mathf.Max(.35f,duck);
+                PlayAt(clip,point,.72f,pitch:.94f+(variation++%7)*.02f);
+            }
         }
         private void PlayAt(AudioClip clip,Vector3 point,float gain,int offset=0,float pitch=1)
         {
@@ -153,30 +195,17 @@ namespace KnightVsArcher
         private static AudioClip Bed(string name,bool rain)
         {
             var random=new System.Random(8227);
-            var samples=new float[72000];float lp=0;
+            var samples=new float[24000*13];float lp=0,low=0;
             for(int i=0;i<samples.Length;i++){
                 float r=(float)random.NextDouble()*2-1;
                 lp=Mathf.Lerp(lp,r,rain?.246f:.023f);
                 float t=i/(float)samples.Length;
-                float seam=Mathf.Min(1,Mathf.Min(t,1-t)*17);
-                samples[i]=lp*(rain?.60f:.40f)*seam*(.81f+.16f*Mathf.Sin(t*Mathf.PI*4));
+                low=Mathf.Lerp(low,lp,.006f);
+                float seam=Mathf.Min(1,Mathf.Min(t,1-t)*280);
+                float gust=.67f+.18f*Mathf.Sin(t*Mathf.PI*6)+.14f*Mathf.Sin(t*Mathf.PI*10+.45f);
+                samples[i]=(rain?lp*.48f+low*.75f:low*1.31f+lp*.23f)*seam*gust;
             }
             return Make(name,samples);
-        }
-        private static AudioClip Score()
-        {
-            const int rate=24000;
-            var samples=new float[rate*16];
-            float[] tones={55,82.5f,110,130.81f,164.81f,196};
-            for(int i=0;i<samples.Length;i++){
-                float t=i/(float)rate,sum=0;
-                for(int j=0;j<tones.Length;j++){
-                    float gain=.062f/(1+j*.65f)*(0.48f+0.51f*Mathf.Sin(t*Mathf.PI*.25f+j));
-                    sum+=Mathf.Sin(t*tones[j]*Mathf.PI*2f)*gain;
-                }
-                samples[i]=sum*Mathf.Min(1,Mathf.Min(t,16-t)*2.5f);
-            }
-            return Make("Stone and string",samples);
         }
         private static AudioClip Make(string name,float[] samples)
         {

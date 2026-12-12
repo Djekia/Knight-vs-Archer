@@ -14,7 +14,7 @@ namespace KnightVsArcher
     public enum Region { Head, Torso, Arm, Leg, Shield }
     public enum Weather { Sunny, Cloudy, Rain, Fog }
     public enum Daylight { Day, Dusk, Night }
-    public enum Button { Forward, Back, Left, Right, Sprint, Dodge, Attack, Guard, Vertical, Diagonal, Thrust, Heavy, Quick, Bash, Switch, Camera, Slow, Pause, Reset, Target, Arrow, Rise, Descend, Jump, CancelDraw, LineLeft, LineUp, LineRight, LineDown }
+    public enum Button { Forward, Back, Left, Right, Sprint, Dodge, Attack, Guard, Vertical, Diagonal, Thrust, Heavy, Quick, Bash, Switch, Camera, Slow, Pause, Reset, Target, Arrow, Rise, Descend, Jump, CancelDraw, LineLeft, LineUp, LineRight, LineDown, Walk }
 
     [Serializable]
     public class DuelSettings
@@ -36,7 +36,7 @@ namespace KnightVsArcher
         public KeyCode[] bindings=StandardKeys();
         public static KeyCode[] StandardKeys() => new[] { KeyCode.W,KeyCode.S,KeyCode.A,KeyCode.D,KeyCode.LeftShift,KeyCode.LeftControl,KeyCode.Mouse0,KeyCode.Mouse1,
             KeyCode.Alpha1,KeyCode.Alpha2,KeyCode.Alpha3,KeyCode.Alpha4,KeyCode.Alpha5,KeyCode.F,KeyCode.Q,KeyCode.C,KeyCode.V,KeyCode.Escape,KeyCode.R,KeyCode.T,KeyCode.X,KeyCode.E,KeyCode.Z,
-            KeyCode.Space,KeyCode.G,KeyCode.LeftArrow,KeyCode.UpArrow,KeyCode.RightArrow,KeyCode.DownArrow };
+            KeyCode.Space,KeyCode.G,KeyCode.LeftArrow,KeyCode.UpArrow,KeyCode.RightArrow,KeyCode.DownArrow,KeyCode.LeftAlt };
         public static KeyCode[] MigrateKeys(KeyCode[] saved)
         {
             var defaults=StandardKeys();
@@ -97,16 +97,16 @@ namespace KnightVsArcher
             new("Rising cut",27,13,.23f,.18f,.34f,1.70f,15,-12,.46f,1.65f),
         };
         private static readonly Strike[] PollaxeMoves={
-            new("Pollaxe sweep",35,17,.31f,.22f,.40f,2.0f,-82,79,1.48f,1.26f),
+            new("Pollaxe sweep",37,16,.285f,.22f,.40f,2.0f,-82,79,1.48f,1.26f),
             new("Overhead chop",46,22,.385f,.22f,.49f,1.99f,-12,10,2.52f,.44f),
             new("Diagonal hew",40,19,.32f,.205f,.43f,2.01f,-65,62,2.17f,.72f),
-            new("Spike thrust",33,14,.255f,.18f,.34f,2.44f,-3,4,1.49f,1.38f,true),
+            new("Spike thrust",36,13,.225f,.18f,.33f,2.44f,-3,4,1.49f,1.38f,true),
             new("Heavy pollaxe blow",52,32,.50f,.23f,.57f,2.03f,65,-62,2.28f,.56f),
-            new("Short chop",21,12,.17f,.16f,.29f,1.72f,48,-46,1.40f,1.24f),
+            new("Short chop",28,11,.14f,.16f,.245f,1.72f,48,-46,1.40f,1.24f),
             new("Charging hew",43,27,.30f,.22f,.47f,2.10f,-66,42,1.67f,1.22f),
             new("Pollaxe riposte",39,13,.14f,.185f,.36f,2.36f,-13,7,1.48f,1.52f,true),
             new("Butt strike",23,15,.185f,.15f,.28f,1.33f,-12,15,1.30f,1.20f,true),
-            new("Right sweep",35,17,.30f,.22f,.40f,2.0f,82,-79,1.48f,1.26f),
+            new("Right sweep",37,16,.285f,.22f,.40f,2.0f,82,-79,1.48f,1.26f),
             new("Rising hew",31,16,.275f,.21f,.38f,1.88f,15,-12,.48f,1.74f),
         };
         public static Strike Move(Side side,Technique technique)=>(side==Side.Mercenary?PollaxeMoves:Moves)[(int)technique];
@@ -128,12 +128,12 @@ namespace KnightVsArcher
         public static float Speed(float draw)=>Mathf.Lerp(17,57,Mathf.Pow(Mathf.Clamp01(draw),.82f));
         public static float Armor(Side side,Region location)=>side switch {
             Side.Knight=>location switch {Region.Head=>.51f,Region.Torso=>.48f,Region.Arm=>.29f,_=>.33f},
-            Side.Mercenary=>location switch {Region.Head=>.44f,Region.Torso=>.32f,Region.Arm=>.23f,_=>.27f},
+            Side.Mercenary=>location switch {Region.Head=>.44f,Region.Torso=>.36f,Region.Arm=>.24f,_=>.29f},
             _=>location switch {Region.Head=>.09f,Region.Torso=>.19f,Region.Arm=>.10f,_=>.12f},
         };
         public static float ArrowDamage(float speed,float angle,Region location,Side side)
         {
-            float locationMultiplier=location switch {Region.Head=>1.48f,Region.Arm=>.73f,Region.Leg=>.84f,_=>1};
+            float locationMultiplier=location switch {Region.Head=>1.95f,Region.Arm=>.48f,Region.Leg=>.56f,_=>1};
             return (7+speed*.64f)*locationMultiplier*(1-Armor(side,location))*Mathf.Lerp(.53f,1,angle);
         }
         public static string Clock(float seconds)
@@ -142,17 +142,68 @@ namespace KnightVsArcher
             return $"{s/60}:{s%60:00}";
         }
     }
+    public sealed class Gauntlet
+    {
+        public const int Length=4;
+        public readonly Side Hero;
+        public int Stage {get;private set;}
+        public int Cleared {get;private set;}
+        public int StaminaBonus {get;private set;}
+        public float Health {get;private set;}=1;
+        public float Elapsed {get;private set;}
+        public int Score {get;private set;}
+        public bool Finished=>Cleared==Length;
+        public bool AtCamp=>Cleared>Stage&&!Finished;
+        public string Title=>Stage switch {0=>"The lists",1=>"The forest road",2=>"The broken watch",_=>"The last gate"};
+        public Gauntlet(Side hero){Hero=hero;}
+        public void Configure(DuelSettings s)
+        {
+            s.venue=Stage switch {0=>Venue.TournamentGrounds,1=>Venue.PinewoodClearing,2=>Venue.AshenRuins,_=>Venue.CastleCourtyard};
+            s.weather=Stage switch {0=>Weather.Sunny,1=>Weather.Fog,2=>Weather.Rain,_=>Weather.Cloudy};
+            s.daylight=Stage>=2?Daylight.Dusk:Daylight.Day;
+            s.distance=Stage switch {0=>5,1=>15,2=>10,_=>8};
+            s.rounds=1;s.seconds=120;
+            s.difficulty=(Difficulty)Mathf.Clamp((int)s.difficulty+(Stage==0?-1:Stage==3?1:0),0,3);
+            s.opponent=Hero switch {
+                Side.Knight=>Stage%2==0?OpponentChoice.Mercenary:OpponentChoice.Archer,
+                Side.Archer=>Stage%2==0?OpponentChoice.Mercenary:OpponentChoice.Knight,
+                _=>Stage%2==0?OpponentChoice.Knight:OpponentChoice.Archer
+            };
+        }
+        public void Enter(Fighter player,Fighter enemy)
+        {
+            player.Health=Mathf.Max(1,Mathf.Round(player.MaxHealth*Health));
+            player.MaxEnergy+=StaminaBonus;player.Energy=player.MaxEnergy;
+            enemy.MaxHealth=enemy.Health=Mathf.Round(enemy.MaxHealth*(.76f+Stage*.12f));
+        }
+        public void Resolve(bool won,float seconds,Fighter player)
+        {
+            Elapsed+=seconds;
+            if(!won)return;
+            Cleared++;
+            Health=player.Health/player.MaxHealth;
+            Score+=1000+Mathf.RoundToInt(Health*300+Mathf.Max(0,120-seconds)*3);
+        }
+        public void Advance(bool rest)
+        {
+            if(!AtCamp)return;
+            Health=Mathf.Min(1,Health+(rest?.50f:.18f));
+            if(!rest)StaminaBonus+=15;
+            Stage++;
+        }
+    }
+
     public struct Intent
     {
         public Vector3 Move, Aim;
         public float Yaw;
-        public bool Orbit, Sprint, Guard, Dodge, Draw, Release, Swap, Jump, AimHeld, CancelDraw;
+        public bool Walk, Orbit, Sprint, Guard, Dodge, Draw, Release, Swap, Jump, AimHeld, CancelDraw;
         public Technique? Strike;
         public Line GuardLine;
     }
     public struct RoundStats
     {
-        public int Damage, Fired, Landed, Blocked, Dodged, Hits;
+        public int HeadHits,ArmHits,LegHits,Damage, Fired, Landed, Blocked, Dodged, Hits;
         public readonly string Accuracy => Fired==0 ? "—" : $"{Mathf.RoundToInt(100f*Landed/Fired)}%";
     }
 }

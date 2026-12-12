@@ -15,6 +15,7 @@ namespace KnightVsArcher
         private Font serif,normal;
         private float height,width,scale;
         private int tab;
+        public bool Guide {get;set;}
         private Vector2 scroll;
         private Button? capture;
         public bool BindingActive=>capture.HasValue;
@@ -118,6 +119,7 @@ namespace KnightVsArcher
             var matrix=GUI.matrix;GUI.matrix=Matrix4x4.Scale(Vector3.one*scale);
             GUI.depth=0;
             var state=game.State;
+            bool enabled=GUI.enabled;if(Guide)GUI.enabled=false;
             if(state==DuelGame.ScreenState.Menu||state==DuelGame.ScreenState.Settings&&game.SettingsFromMenu)Menu(state==DuelGame.ScreenState.Menu);
             else if(game.Left!=null){
                 if(game.ScaledFrame)GUI.DrawTexture(new Rect(0,0,width,height),game.ScaledFrame,ScaleMode.StretchToFill,false);
@@ -126,6 +128,8 @@ namespace KnightVsArcher
             if(state==DuelGame.ScreenState.Pause)PausePanel();
             if(state==DuelGame.ScreenState.Results)Results();
             if(state==DuelGame.ScreenState.Settings)Settings();
+            GUI.enabled=enabled;
+            if(Guide)FieldGuide();
             GUI.matrix=matrix;
         }
 
@@ -155,14 +159,16 @@ namespace KnightVsArcher
                 do S.opponent=(OpponentChoice)(((int)S.opponent+1)%4);
                 while(DuelRules.GetRival(player,S.opponent)==rival);
             }
-            if(Press(new Rect(x,y+519,w,57),"Begin duel",true)){
+            if(Press(new Rect(x,y+519,212,57),"Begin duel",true)){
                 S.role=player;S.Save();game.StartDuel(player);
             }
+            if(Press(new Rect(x+222,y+519,212,57),"Gauntlet   /   4 duels"))game.StartRun(player);
             if(Press(new Rect(x,y+588,212,43),"Training"))game.StartDuel(player,true);
             if(Press(new Rect(x+222,y+588,212,43),"Watch AI battle"))game.StartDuel(Side.Spectator);
             Fill(new Rect(x,y+655,w,1),rule);
             if(Link(new Rect(x,y+664,100,40),"Settings")){tab=0;game.MenuSettings();}
             if(Link(new Rect(x+112,y+664,110,40),"Controls")){tab=4;game.MenuSettings();}
+            if(Link(new Rect(x+225,y+664,120,40),"Field guide"))Guide=true;
             if(Link(new Rect(x+w-42,y+664,50,40),"Quit"))Application.Quit();
             GUI.enabled=enabled;
         }
@@ -196,7 +202,7 @@ namespace KnightVsArcher
             UnitHud(new Rect(width-boxWidth-85,21,boxWidth,83),game.Right,FighterColor(game.Right.Side));
             var clockArea=new Rect(width*.5f-101,21,202,80);
             Fill(clockArea,new Color(.07f,.081f,.078f,.91f));Edge(clockArea,rule);
-            string round=replay?"REPLAY":game.Training?"TRAINING":game.Rules.rounds>1?$"ROUND {game.RoundNumber}  /  {game.LeftScore}–{game.RightScore}":"DUEL";
+            string round=replay?"REPLAY":game.Run!=null?$"GAUNTLET   {game.Run.Stage+1} / 4":game.Training?"TRAINING":game.Rules.rounds>1?$"ROUND {game.RoundNumber}  /  {game.LeftScore}–{game.RightScore}":"DUEL";
             CenterAt(new Rect(clockArea.x,clockArea.y+7,clockArea.width,14),round,tags);
             CenterAt(new Rect(clockArea.x,clockArea.y+23,clockArea.width,31),DuelRules.Clock(replay?game.ReplaySeconds:game.Training?game.Clock:game.Rules.seconds-game.Clock),hudName);
             CenterAt(new Rect(clockArea.x,clockArea.y+54,clockArea.width,18),$"{game.Range:0.0} m",small);
@@ -318,24 +324,76 @@ namespace KnightVsArcher
             Fill(new Rect(box.x+19,box.y+14,w-38,1),new Color(1,.83f,.52f,.19f));
             return box;
         }
+        private void FieldGuide()
+        {
+            Rect p=Modal(854,646);
+            float x=p.x+42,y=p.y+34,w=p.width-84;
+            Text(new Rect(x,y,w,55),"Field guide",display);
+            RightAt(new Rect(x,y,w,55),"THE FOUR LISTS    /    1.6",tags);
+            Fill(new Rect(x,y+65,w,1),rule);
+            void Entry(float top,string heading,string first,string second){
+                Text(new Rect(x,y+top,w,26),heading,tags);
+                Text(new Rect(x,y+top+26,w,23),first,body);
+                Text(new Rect(x,y+top+51,w,23),second,muted);
+            }
+            Entry(79,"FOOTWORK",
+                $"Hold {Key(Button.Walk)} to walk, {Key(Button.Sprint)} to sprint. Use {Key(Button.Target)} to lock onto your rival in melee.",
+                $"Tap {Key(Button.Dodge)} to dodge, or combine it with sprint to roll. Gold-marked chests restore up to 28 stamina.");
+            Entry(170,"DIRECTION AND TIMING",
+                $"Flick while locked or use direction keys. {Key(Button.Attack)} strikes. Match red with gold and hold {Key(Button.Guard)} to defend.",
+                $"Press {Key(Button.CancelDraw)} early to feint. Guard just before contact for a counter. Press attack when prompted.");
+            Entry(261,"FIGHTERS",
+                "The Knight has a shield. The Mercenary can brace through one light hit for 9 stamina.",
+                $"As Archer, hold {Key(Button.Attack)} to draw, release to shoot or press {Key(Button.CancelDraw)} to cancel. Switch with {Key(Button.Switch)}.");
+            Entry(352,"GAUNTLET",
+                "Win four duels in changing conditions. Your remaining health carries into the next arena.",
+                "Rest to heal or train for more stamina. Defeat, a draw or leaving the run ends it.");
+            Entry(443,"MUSIC",
+                "Medieval Dream and Medieval Story by Frank Schröter",
+                "CC BY 4.0    /    Sources and license in Music Credits.txt beside the game.");
+            if(Press(new Rect(x+w-164,y+535,164,43),"Back",true))Guide=false;
+        }
         private void PausePanel()
         {
-            float h=game.Training?438:340;
+            float h=game.Training?507:380;
             Rect p=Modal(420,h);
             CenterAt(new Rect(p.x,p.y+32,p.width,53),"Battle paused",display);
             float x=p.x+38,w=p.width-76,y=p.y+106;
             if(Press(new Rect(x,y,w,44),"Resume battle",true))game.Resume();
-            if(Press(new Rect(x,y+52,w,40),"Restart round"))game.Restart();
+            if(Press(new Rect(x,y+52,w,40),game.Run!=null?"Restart Gauntlet":"Restart round"))game.Restart();
             if(Press(new Rect(x,y+100,w,40),"Settings")){tab=0;game.MenuSettings();}
             if(Press(new Rect(x,y+148,w,40),"Main menu"))game.MainMenu();
+            if(Press(new Rect(x,y+(game.Training?340:196),w,40),"Field guide"))Guide=true;
             if(game.Training){
                 if(Press(new Rect(x,y+196,w,40),game.Stationary?"Enable sparring AI":"Use practice target"))game.ToggleSpar();
+                if(Press(new Rect(x,y+292,w,40),game.MovingTarget?"Stop moving target":"Practice against moving target"))game.ToggleTarget();
                 if(Press(new Rect(x,y+244,w,40),"Train as "+DuelRules.NextTrainingFighter(game.Role)))game.SwitchTraining();
             }
         }
+        private void RunResults(Gauntlet run)
+        {
+            Rect p=Modal(610,530);
+            float x=p.x+36,w=p.width-72;
+            CenterAt(new Rect(x,p.y+25,w,30),"G A U N T L E T    /    "+run.Title.ToUpperInvariant(),tags);
+            CenterAt(new Rect(x,p.y+65,w,60),run.Finished?"Champion":run.AtCamp?"Victory":"Run ended",display);
+            for(int i=0;i<4;i++){
+                var mark=new Rect(x+i*136,p.y+140,129,6);
+                Fill(mark,i<run.Cleared?goldText:rule);
+            }
+            CenterAt(new Rect(x,p.y+165,w,34),$"{run.Cleared} of 4 won     /     {DuelRules.Clock(run.Elapsed)}     /     {run.Score} points",body);
+            CenterAt(new Rect(x,p.y+208,w,30),$"{game.Role} best   {game.PersonalBest}     •     Bonus stamina   +{run.StaminaBonus}",muted);
+            if(run.AtCamp){
+                CenterAt(new Rect(x,p.y+259,w,38),$"Health remaining   {run.Health:P0}     •     Choose your next stop",body);
+                if(Press(new Rect(x,p.y+310,w,45),"Rest    /    Recover 50% of max health",true))game.LeaveCamp(true);
+                if(Press(new Rect(x,p.y+364,w,45),"Train    /    Recover 18% and gain 15 max stamina"))game.LeaveCamp(false);
+            }else if(Press(new Rect(x,p.y+322,w,54),"New Gauntlet",true))game.StartRun(run.Hero);
+            if(game.ReplayAvailable&&Press(new Rect(x,p.y+443,260,42),"Replay"))game.Replay();
+            if(Press(new Rect(x+277,p.y+443,261,42),"Main menu"))game.MainMenu();
+        }
         private void Results()
         {
-            Rect p=Modal(573,548);
+            if(game.Run!=null){RunResults(game.Run);return;}
+            Rect p=Modal(573,585);
             CenterAt(new Rect(p.x,p.y+26,p.width,52),game.Winner.HasValue?game.Winner+" wins":"Draw",display);
             string series=game.Rules.rounds>1?$"   /   Series {game.LeftScore}–{game.RightScore}":"";
             CenterAt(new Rect(p.x,p.y+83,p.width,27),DuelRules.Clock(game.Clock)+" battle duration"+series,muted);
@@ -347,12 +405,13 @@ namespace KnightVsArcher
             Detail(p,257,"Successful dodges",a.Dodged.ToString(),b.Dodged.ToString());
             Detail(p,290,"Melee hits",a.Hits.ToString(),b.Hits.ToString());
             Detail(p,323,"Arrow accuracy",a.Accuracy,b.Accuracy);
-            CenterAt(new Rect(p.x+4,p.y+369,p.width-8,25),$"{game.HistoryCount} battles  ·  {game.HistoryKnight} Knight wins  ·  {game.HistoryArcher} Archer wins  ·  {game.HistoryMercenary} Mercenary wins",small);
-            if(Press(new Rect(p.x+35,p.y+409,p.width-70,42),game.NextRound?"Next round":"Play again",true)){
+            Detail(p,356,"Arrows: head / arm / leg",$"{a.HeadHits} / {a.ArmHits} / {a.LegHits}",$"{b.HeadHits} / {b.ArmHits} / {b.LegHits}");
+            CenterAt(new Rect(p.x+4,p.y+402,p.width-8,25),$"{game.HistoryCount} battles  ·  {game.HistoryKnight} Knight wins  ·  {game.HistoryArcher} Archer wins  ·  {game.HistoryMercenary} Mercenary wins",small);
+            if(Press(new Rect(p.x+35,p.y+442,p.width-70,42),game.NextRound?"Next round":"Play again",true)){
                 if(game.NextRound)game.Advance();else game.NewSeries();
             }
-            if(game.ReplayAvailable&&Press(new Rect(p.x+35,p.y+462,246,42),"Watch final 10 seconds"))game.Replay();
-            if(Press(new Rect(p.x+292,p.y+462,246,42),"Main menu"))game.MainMenu();
+            if(game.ReplayAvailable&&Press(new Rect(p.x+35,p.y+495,246,42),"Watch final 10 seconds"))game.Replay();
+            if(Press(new Rect(p.x+292,p.y+495,246,42),"Main menu"))game.MainMenu();
         }
         private void Detail(Rect p,float y,string label,string a,string b)
         {
@@ -472,7 +531,7 @@ namespace KnightVsArcher
                 case 4:
                     foreach(Button id in Enum.GetValues(typeof(Button)))
                         Add(id switch {Button.Attack=>"Attack / draw bow",Button.Guard=>"Shield / aim / parry",Button.Target=>"Melee target lock",
-                            Button.Arrow=>"Follow an arrow",Button.Dodge=>"Dodge / roll with sprint",Button.Jump=>"Jump",Button.CancelDraw=>"Cancel bow draw",Button.Reset=>"Restart round",
+                            Button.Arrow=>"Follow an arrow",Button.Dodge=>"Dodge / roll with sprint",Button.Jump=>"Jump",Button.CancelDraw=>"Cancel bow draw / feint",Button.Reset=>"Restart round",
                             Button.Bash=>"Shield bash / butt strike",Button.Switch=>"Switch Archer weapon",Button.Rise=>"Climb spectator camera",Button.Descend=>"Lower spectator camera",_=>id.ToString()},
                             capture==id?"Press a key":Key(id),()=>capture=id);
                     break;

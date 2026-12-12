@@ -37,9 +37,19 @@ namespace KnightVsArcher
             var rangerBow=AssetDatabase.LoadAssetAtPath<GameObject>(root+"/Resources/Characters/Archer_Equipment.fbx");
             if(!ranger||!ranger.GetComponentInChildren<SkinnedMeshRenderer>()||!rangerBow||!rangerBow.GetComponentInChildren<MeshFilter>())
                 throw new InvalidOperationException("The generated archer's skinned model and bow FBXs must be imported before building.");
+            foreach(string name in new[]{"MedievalDream","MedievalStory"}){
+                string path=root+"/Resources/CombatAudio/"+name+".ogg";
+                if(!(AssetImporter.GetAtPath(path) is AudioImporter music))throw new InvalidOperationException("Missing music "+name);
+                var sample=music.defaultSampleSettings;
+                if(sample.loadType!=AudioClipLoadType.Streaming||music.forceToMono){
+                    sample.loadType=AudioClipLoadType.Streaming;
+                    sample.compressionFormat=AudioCompressionFormat.Vorbis;sample.quality=.86f;
+                    music.defaultSampleSettings=sample;music.forceToMono=false;music.SaveAndReimport();
+                }
+            }
             PrepareImpact("SwordMetal.mp3");
             PrepareImpact("PollaxeHit.wav");
-            PlayerSettings.bundleVersion="1.5.0";
+            PlayerSettings.bundleVersion="1.6.0";
             PlayerSettings.defaultScreenWidth=1280;
             PlayerSettings.defaultScreenHeight=800;
             PlayerSettings.fullScreenMode=FullScreenMode.Windowed;
@@ -54,7 +64,7 @@ namespace KnightVsArcher
         public static void Build()
         {
             Prepare();
-            const string folder="Builds/Windows-1.5.0";
+            const string folder="Builds/Windows-1.6.0";
             Directory.CreateDirectory(folder);
             BuildReport report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{
                 scenes=new[]{scenePath},target=BuildTarget.StandaloneWindows64,
@@ -62,6 +72,7 @@ namespace KnightVsArcher
             });
             if(report.summary.result!=BuildResult.Succeeded)
                 throw new InvalidOperationException($"Windows build {report.summary.result}. Errors {report.summary.totalErrors}.");
+            File.Copy("Music Credits.txt",folder+"/Music Credits.txt",true);
             Debug.Log($"KVA Windows build passed. Files {report.summary.totalSize} bytes, elapsed {report.summary.totalTime}.");
         }
 

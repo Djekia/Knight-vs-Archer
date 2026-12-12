@@ -4,6 +4,15 @@ tags: [knight-vs-archer, changelog]
 
 # Knight vs Archer changelog
 
+## 1.6.0 – 2026-12-12
+
+- Reworked the gait cycle with opposing arm swing, heel contact, toe roll, knee recovery, hip sway and speed-dependent stride length. Hold Left Alt for a measured walk.
+- Arrow multipliers changed from 1.48 to 1.95 for the head, 0.73 to 0.48 for arms and 0.84 to 0.56 for legs. Torso damage stays at 1.0. Leg hit regions follow the gait and hit feedback identifies the body region.
+- Added a four-stage Gauntlet, camp choices, persistent best scores, a moving training target and a field guide. Added early feints and a stamina-powered Mercenary brace.
+- Added mirrored camps with barrels or pavilions and two single-use stamina chests. Layouts vary between new matches.
+- Replaced the old 16-second tone loop with Medieval Dream and Medieval Story by Frank Schröter. Added music crossfades, impact ducking, spatial footfalls, movement cues and environmental reverb. See Unity/Music Credits.txt.
+- Tuned Mercenary and Archer AI engagement, recovery and spacing. Extended the standalone tests to cover gait, body regions, Gauntlet progression and a 36-match AI comparison.
+
 ## 1.5.0 – 2026-12-12
 
 - Fixed lost motion between melee samples. Sweeps now include both endpoints and account for movement by both fighters. Turning follows the target during wind-up and slows during the active swing.

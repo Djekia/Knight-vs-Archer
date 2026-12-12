@@ -23,11 +23,14 @@ namespace KnightVsArcher
         private readonly Material[] stones=new Material[7],leaves=new Material[5];
         private ParticleSystem precipitation;
         private Material sky,stoneFloor;
+        private readonly List<Transform> supplies=new();
+        internal Vector3 FirstSupply=>supplies[0].position;
+        public int Seed {get;}
         private bool wooded=>Venue==Venue.PinewoodClearing;
 
         public DuelArena(Transform parent,DuelSettings rules,int seed)
         {
-            Venue=rules.venue;
+            Seed=seed;Venue=rules.venue;
             random=new System.Random(seed);
             Limit=Venue switch {Venue.PinewoodClearing=>21,Venue.TournamentGrounds=>19,Venue.AshenRuins=>22,_=>20};
             Root=Group(DuelRules.Venues[(int)Venue],parent);
@@ -43,6 +46,11 @@ namespace KnightVsArcher
             var stoneNoise=Grain("Quarried stone",64,146,49);
             for(int i=0;i<stones.Length;i++){stones[i]=Own("Stone variation "+i,stoneColors[i],.13f);stones[i].mainTexture=stoneNoise;}
             for(int i=0;i<leaves.Length;i++)leaves[i]=Own("Fir canopy "+i,greens[i],.10f);
+            if(Venue==Venue.CastleCourtyard||Venue==Venue.AshenRuins){
+                var ambience=Group("Stone reflections",Root).gameObject.AddComponent<AudioReverbZone>();
+                ambience.minDistance=32;ambience.maxDistance=40;
+                ambience.reverbPreset=Venue==Venue.CastleCourtyard?AudioReverbPreset.Arena:AudioReverbPreset.Alley;
+            }
             Lighting(rules);
             AddGround(rules);
             for(int side=0;side<4;side++){
@@ -58,6 +66,7 @@ namespace KnightVsArcher
             if(Venue==Venue.TournamentGrounds||Venue==Venue.AshenRuins)Wagons();
             if(Venue==Venue.CastleCourtyard||Venue==Venue.TournamentGrounds)Lists();
             FlankCover();
+            Encampment();
             FinishBatches();
             if(rules.weather==Weather.Rain||Venue==Venue.AshenRuins) Air(rules);
         }
@@ -224,6 +233,66 @@ namespace KnightVsArcher
             }
         }
 
+        private void Encampment()
+        {
+            var canvas=Own("Flax canvas",0xc7ad81,.08f);
+            var blue=Own("Woad dyed cloth",0x294656,.13f);
+            var cask=NewMesh(Lathe("Staved barrel",new (float,float)[]{
+                (0,-.48f),(.31f,-.48f),(.37f,-.04f),(.37f,.04f),(.31f,.48f),(0,.48f)},1,14));
+            // Mirror the same structures on opposite sides for equal routes.
+            for(int axis=0;axis<2;axis++){
+                float shift=Ran(8,12),depth=Limit-Ran(3.2f,4.7f);
+                bool tent=random.Next(2)==0;
+                for(int side=axis;side<4;side+=2){
+                    float yaw=side*90;
+                    Vector3 At(float x,float y,float z)=>Site(side,shift+x,y,depth+z);
+                    if(tent){
+                        var dye=side<2?cloth:blue;
+                        ColliderBox("Pavilion",At(0,1.09f,0),new Vector3(3.1f,2.18f,2.72f),yaw);
+                        for(int i=-4;i<=4;i++){
+                            var color=i%2==0?dye:canvas;
+                            Put(cube,color,At(i*.35f,1.03f,0),new Vector3(.35f,2.06f,2.74f),yaw);
+                            foreach(int face in new[]{-1,1})
+                                Put(cube,color,At(i*.35f,2.53f,face*.77f),new Vector3(.355f,.1f,1.91f),yaw,face*35);
+                        }
+                        Put(cube,timber,At(0,3.08f,0),new Vector3(3.46f,.12f,.15f),yaw);
+                        Put(cube,iron,At(0,.92f,-1.38f),new Vector3(.99f,1.84f,.04f),yaw);
+                        foreach(int sign in new[]{-1,1})
+                            Put(cube,trim,At(sign*1.49f,1.08f,-1.41f),new Vector3(.09f,2.16f,.09f),yaw);
+                    }else{
+                        for(int i=-1;i<=1;i++){
+                            float x=i*.84f;
+                            ColliderBox("Supply barrel",At(x,.48f,0),new Vector3(.71f,.96f,.71f),yaw);
+                            Put(cask,timber,At(x,.48f,0),Vector3.one,yaw);
+                            foreach(float h in new[]{.12f,.48f,.84f})
+                                Put(cask,iron,At(x,h,0),new Vector3(h==.48f?1.05f:.97f,.064f,h==.48f?1.05f:.97f),yaw);
+                        }
+                    }
+                }
+            }
+            var beacon=Own("Gilded provisions",0xffbf51,.31f);
+            beacon.EnableKeyword("_EMISSION");beacon.SetColor("_EmissionColor",Hex(0xff9c29)*1.55f);
+            float flank=Ran(6.4f,8.1f);
+            foreach(int sign in new[]{-1,1}){
+                Transform box=Group("Field provisions",Root,new Vector3(sign*flank,0,0));
+                supplies.Add(box);
+                Shape("Chest",box,PrimitiveType.Cube,timber,new Vector3(0,.19f,0),new Vector3(.65f,.38f,.44f));
+                Shape("Lid",box,PrimitiveType.Cube,cloth,new Vector3(0,.385f,0),new Vector3(.69f,.1f,.46f));
+                foreach(int i in new[]{-1,1})
+                    Shape("Strap",box,PrimitiveType.Cube,trim,new Vector3(i*.21f,.23f,0),new Vector3(.065f,.43f,.48f));
+                Shape("Marker",box,PrimitiveType.Cube,beacon,new Vector3(0,.73f,0),Vector3.one*.13f);
+            }
+        }
+        public void ResetSupplies(){foreach(var box in supplies)box.gameObject.SetActive(true);}
+        public bool Collect(Vector3 position)
+        {
+            foreach(var box in supplies){
+                if(!box.gameObject.activeSelf||(position-box.position).sqrMagnitude>1.21f)continue;
+                box.gameObject.SetActive(false);
+                return true;
+            }
+            return false;
+        }
         private void FlankCover()
         {
             foreach(int sx in new[]{-1,1})foreach(int sz in new[]{-1,1}){
@@ -430,6 +499,11 @@ namespace KnightVsArcher
         }
         public void Tick(float time)
         {
+            foreach(var box in supplies){
+                var glow=box.GetChild(box.childCount-1);
+                glow.localRotation=Quaternion.Euler(45,time*63,45);
+                glow.localPosition=Vector3.up*(.74f+Mathf.Sin(time*3)*.05f);
+            }
             for(int i=0;i<banners.Count;i++){
                 Transform b=banners[i];Vector3 e=b.localEulerAngles;e.x=Mathf.Sin(time*1.75f+i)*4.2f;b.localEulerAngles=e;
             }

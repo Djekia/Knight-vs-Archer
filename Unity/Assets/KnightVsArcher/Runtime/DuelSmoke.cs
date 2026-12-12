@@ -10,6 +10,8 @@ namespace KnightVsArcher
         {
             var g=GetComponent<DuelGame>();
             g.Settings.graphics=0;g.Settings.shadows=false;g.Settings.master=0;g.Settings.particles=0;g.Settings.opponent=OpponentChoice.Default;
+            if(g.Benchmark){Balance(g);yield break;}
+            if(!Check(g.Audio.SongsLoaded,"Both full-length musical recordings loaded"))yield break;
             if(!Check(g.Audio.RecordedImpactsLoaded&&g.Audio.PollaxeLeadIn>.20f&&g.Audio.PollaxeLeadIn<.45f,
                 "Both recordings are present, with the pollaxe lead-in trimmed at playback"))yield break;
             foreach(int distance in new[]{5,15,20}){
@@ -231,9 +233,123 @@ namespace KnightVsArcher
             if(!Check(g.Ended&&g.State==DuelGame.ScreenState.Results&&g.ReplayAvailable,
                 "A Mercenary match reaches results and captures replay data"))yield break;
 
+            g.Settings.opponent=OpponentChoice.Default;
+            g.Settings.distance=5;
+            foreach(Region region in new[]{Region.Head,Region.Torso,Region.Leg,Region.Arm}){
+                g.StartDuel(Side.Archer,true);
+                k=g.Left;a=g.Right;
+                g.TestLeft=new Intent{Yaw=0};g.TestRight=new Intent{Yaw=180};
+                yield return new WaitForFixedUpdate();
+                Vector3 aim=Vector3.zero;
+                foreach(var part in k.HitParts)if(part.Value==region){aim=part.Key.bounds.center;break;}
+                a.Draw=1;a.Aim=(aim-a.BowOrigin).normalized;
+                a.Aim=(aim-a.BowOrigin).normalized;
+                g.Loose(a);
+                for(int tick=0;tick<22&&a.Stats.Landed==0;tick++)yield return new WaitForFixedUpdate();
+                if(!Check(a.Stats.Landed==1&&g.Contact.StartsWith(region.ToString().ToUpperInvariant()),
+                    $"Real projectile hits {region}, feedback {g.Contact}"))yield break;
+            }
+            foreach(Side fighter in new[]{Side.Knight,Side.Mercenary,Side.Archer}){
+                float D(Region r)=>DuelRules.ArrowDamage(53,1,r,fighter);
+                if(!Check(D(Region.Head)>1.45f*D(Region.Torso)&&D(Region.Arm)<.75f*D(Region.Torso)&&D(Region.Leg)<.8f*D(Region.Torso),
+                    $"Damage ordering on {fighter}, head {D(Region.Head):F1} torso {D(Region.Torso):F1} arm {D(Region.Arm):F1} leg {D(Region.Leg):F1}"))yield break;
+            }
+            g.StartDuel(Side.Knight,true);k=g.Left;
+            g.TestLeft=new Intent{Walk=true,Move=Vector3.forward,Sprint=true};
+            for(int i=0;i<40;i++)yield return new WaitForFixedUpdate();
+            if(!Check(!k.Sprint&&k.Motion.magnitude>1.4f&&k.Motion.magnitude<1.6f,"Walk modifier sets a measured pace"))yield break;
+            g.TestLeft=new Intent{Strike=Technique.Heavy};
+            yield return new WaitForFixedUpdate();
+            g.TestLeft=new Intent{CancelDraw=true};
+            yield return new WaitForFixedUpdate();
+            g.TestLeft=new Intent();
+            for(int i=0;i<10;i++)yield return new WaitForFixedUpdate();
+            if(!Check(!k.Attack.HasValue&&k.Energy<k.MaxEnergy&&k.Stats.Hits==0,"Feint returns to ready, costs stamina and cannot hit"))yield break;
+            Vector3 pack=g.Arena.FirstSupply;
+            if(!Check(g.Arena.Collect(pack)&&!g.Arena.Collect(pack),"Provisions can only be collected once"))yield break;
+            int seed=g.Arena.Seed;
+            g.Pause();g.ToggleTarget();
+            for(int i=0;i<45;i++)yield return new WaitForFixedUpdate();
+            if(!Check(Mathf.Abs(g.Right.Position.x)>.28f,"Moving practice target travels across the lane"))yield break;
+            g.StartRun(Side.Knight);
+            if(!Check(g.Arena.Seed!=seed&&g.Run.Stage==0,"A fresh Gauntlet starts with new scenery"))yield break;
+            for(int stage=0;stage<4;stage++){
+                if(!Check(g.Run.Stage==stage&&g.Controlled!=null&&g.Left.Side!=g.Right.Side&&g.Rules.rounds==1,
+                    "Gauntlet stage "+stage+" at "+g.Arena.Venue))yield break;
+                g.TestLeft=new Intent();g.TestRight=new Intent{Yaw=180};
+                g.Controlled.Health=g.Controlled.MaxHealth*.55f;
+                g.Right.Health=1;g.Rules.seconds=0;
+                yield return new WaitForFixedUpdate();
+                if(!Check(g.Run.Cleared==stage+1&&g.Winner==Side.Knight,"Gauntlet records victory "+(stage+1)))yield break;
+                if(stage<3){
+                    for(int i=0;i<350&&g.State!=DuelGame.ScreenState.Results;i++)yield return new WaitForSecondsRealtime(.02f);
+                    bool rest=stage!=0;
+                    g.LeaveCamp(rest);
+                    if(!Check(g.Run.Stage==stage+1&&g.Run.StaminaBonus==15&&Mathf.Abs(g.Controlled.Health/g.Controlled.MaxHealth-(rest?1:.73f))<.01f,
+                        "Camp restores health and carries the upgrade"))yield break;
+                }
+            }
+            if(!Check(g.Run.Finished&&g.Run.Score>4000,"Four stages complete with cumulative score"))yield break;
+            g.StartDuel(Side.Knight,true);
+            if(!Check(g.Run==null&&g.Controlled.MaxEnergy==g.Settings.knightStamina,"Run upgrades do not leak into training"))yield break;
+            foreach(float speed in new[]{1.54f,3.41f,5.56f,6.55f}){
+                k=g.Left;k.Motion=Vector3.forward*speed;k.Grounded=true;k.Land=0;k.Yaw=0;
+                k.transform.rotation=Quaternion.identity;k.StepCycle=0;
+                var start=DuelGait.Sample(k,k.transform);
+                Vector3 initial=start.Foot(0);
+                float peak=0,slip=0;
+                for(int frame=0;frame<=100;frame++){
+                    k.StepCycle=frame*.01f*2*Mathf.PI;
+                    var pose=DuelGait.Sample(k,k.transform);
+                    peak=Mathf.Max(peak,pose.Foot(0).y);
+                    if(frame<28)slip=Mathf.Max(slip,Mathf.Abs(pose.Foot(0).z+frame*.01f*DuelGait.CycleLength(speed)-initial.z));
+                    k.Model.Pose(k,false,frame*.01f);
+                }
+                var endPose=DuelGait.Sample(k,k.transform);
+                if(!Check(slip<.001f&&Vector3.Distance(initial,endPose.Foot(0))<.001f&&peak>.19f&&
+                    start.FreeHand(1).z>start.FreeHand(0).z&&initial.z>start.Foot(1).z,
+                    $"Gait {speed} m/s loops with opposing arm swing and stance slip {slip:F4}m"))yield break;
+            }
+            g.StartDuel(Side.Mercenary,true);merc=g.Controlled;
+            merc.Attack=Technique.Heavy;merc.AttackTime=.31f;
+            float initialStamina=merc.Energy;
+            merc.Hurt(10,g.Right.Position,.32f,false);
+            if(!Check(merc.Braced&&merc.Attack.HasValue&&merc.Energy==initialStamina-9&&merc.Health==merc.MaxHealth-10,
+                "Mercenary brace costs nine stamina and preserves damage"))yield break;
+            merc.Hurt(10,g.Right.Position,.32f,false);
+            if(!Check(!merc.Attack.HasValue,"Second hit interrupts the same swing"))yield break;
             Debug.Log("KVA native smoke: PASS");
             Application.Quit(0);
         }
+        private static void Balance(DuelGame g)
+        {
+            Physics.simulationMode=SimulationMode.Script;
+            g.Settings.seconds=55;g.Settings.difficulty=Difficulty.Normal;
+            int total=0;
+            foreach(var pair in new[]{(Side.Knight,OpponentChoice.Archer),(Side.Mercenary,OpponentChoice.Archer),(Side.Knight,OpponentChoice.Mercenary)}){
+                int left=0,right=0,draw=0,timeout=0;float duration=0;
+                for(int trial=0;trial<12;trial++){
+                    Random.InitState(2048+trial);
+                    g.Settings.opponent=pair.Item2;
+                    g.Settings.venue=(Venue)(trial%4);
+                    g.Settings.distance=new[]{5,15,20}[trial%3];
+                    g.StartDuel(pair.Item1);
+                    for(int tick=0;tick<5600&&!g.Ended;tick++){
+                        g.StepRound(.01f);
+                        Physics.Simulate(.01f);
+                    }
+                    if(!g.Ended){Debug.LogError("Simulation stalled");Application.Quit(3);return;}
+                    if(g.Winner==g.Left.Side)left++;else if(g.Winner==g.Right.Side)right++;else draw++;
+                    if(g.Clock>=55)timeout++;
+                    Debug.Log($"Trial {trial} {g.Left.Side} vs {g.Right.Side} {g.Settings.distance}m {g.Winner} {g.Clock:F1}s, hits {g.Left.Stats.Hits}/{g.Right.Stats.Hits}, arrows {g.Right.Stats.Landed}/{g.Right.Stats.Fired}");
+                    duration+=g.Clock;total++;
+                }
+                Debug.Log($"Balance {pair.Item1} vs {pair.Item2} wins {left}/{right} draws {draw} timeouts {timeout} mean {duration/12:F1}s");
+            }
+            Debug.Log($"Completed {total} balance matches");
+            Application.Quit(0);
+        }
+
         // Drive a known circular trajectory at 100 Hz through the actual combat solver.
         private static bool Orbit(DuelGame g,Side side,Line line,int sign,float radius,Line? guard)
         {

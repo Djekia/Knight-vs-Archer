@@ -235,8 +235,8 @@ namespace KnightVsArcher
             if(firstPerson)return;
             for(int i=1;i<bones.Length;i++)bones[i].localRotation=bind[i];
             Transform figure=Root.parent;
-            pelvis.position=figure.TransformPoint(bindPelvis+Vector3.up*gait.Pelvis);
-            Add(figure,pelvis,new Vector3(0,-gait.Twist*.47f,gait.Direction.x*gait.Motion*-4));
+            pelvis.position=figure.TransformPoint(bindPelvis+Vector3.up*gait.Pelvis+Vector3.right*gait.Sway);
+            Add(figure,pelvis,new Vector3(0,-gait.Twist*.47f,gait.Direction.x*gait.Motion*-4+gait.Roll));
             float twist=0,drive=0,bank=-gait.Direction.x*gait.Motion*(3+gait.Run*5);
             if(f.Attack is Technique move){
                 Strike strike=DuelRules.Move(f.Side,move);
@@ -252,7 +252,7 @@ namespace KnightVsArcher
             float breath=Mathf.Sin(clock*2.1f+(int)f.Side)*1.25f*(1-gait.Motion);
             float recoil=Mathf.Sin(Mathf.Clamp01(f.Recoil/.26f)*Mathf.PI);
             Add(figure,spine,new Vector3(gait.Lean*.37f+drive*.45f,gait.Twist*.53f+twist*.39f,0));
-            Add(figure,chest,new Vector3(gait.Lean*.59f+drive*.55f+breath-recoil*9,gait.Twist*.48f+twist*.61f+f.GuardBlend*8,bank-recoil*6));
+            Add(figure,chest,new Vector3(gait.Lean*.59f+drive*.55f+breath-recoil*9,gait.Twist*.48f+twist*.61f+f.GuardBlend*8,bank-recoil*6-gait.Roll*.8f));
             Add(figure,head,new Vector3(-gait.Lean*.76f-drive*.56f-breath-recoil*4,-gait.Twist*.31f-twist*.7f,0));
             Add(figure,plume,new Vector3(Mathf.Sin(gait.Phase*2+.4f)*gait.Motion*5,Mathf.Sin(clock*3)*2,0));
             for(int i=0;i<4&&knightRig;i++)
@@ -261,9 +261,12 @@ namespace KnightVsArcher
             for(int i=0;i<2;i++){
                 var leg=legs[i];
                 var foot=figure.TransformPoint(gait.Foot(i));
+                float pitch=gait.FootPitch(i);
+                // Roll over the toe or heel without pushing the sole into the ground.
+                foot+=figure.up*(Mathf.Sin(Mathf.Abs(pitch)*Mathf.Deg2Rad)*(pitch>0?.135f:.065f));
                 var footRot=leg.End.rotation;
                 Drive(leg,foot,figure.forward+figure.right*(i*2-1)*.11f);
-                leg.End.rotation=Quaternion.AngleAxis(gait.FootPitch(i),figure.right)*footRot;
+                leg.End.rotation=Quaternion.AngleAxis(pitch,figure.right)*footRot;
                 if(held is PollaxePose frame){
                     DriveMercenaryArm(figure,arms[i],i,frame);
                     continue;

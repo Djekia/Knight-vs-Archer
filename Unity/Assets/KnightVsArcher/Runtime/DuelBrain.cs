@@ -26,13 +26,13 @@ namespace KnightVsArcher
             if(u.Side==Side.Knight) Knight(game,u,e,ref intent,line,lateral,distance,angle,aware,low,threatening);
             else if(u.Side==Side.Mercenary) Mercenary(game,u,e,ref intent,line,lateral,distance,angle,aware,low,threatening);
             else Archer(game,u,e,ref intent,line,lateral,distance,angle,aware,low,threatening,scale);
-            if(intent.Guard&&aware&&e.Attack is Technique incoming&&Random.value<.48f+.14f*scale)
+            if(intent.Guard&&aware&&e.Attack is Technique incoming&&Random.value<(u.Side==Side.Mercenary?.65f:.48f)+.14f*scale)
                 intent.GuardLine=DuelRules.Direction(incoming);
             else intent.GuardLine=u.GuardLine;
             if(intent.Strike==Technique.Horizontal&&u.Riposte<=0)
                 intent.Strike=DuelRules.Cut((Line)Random.Range(0,4));
             intent.Move=Contain(intent.Move,u.Position,game.Arena.Limit);
-            if(u.Side==Side.Archer&&distance<2.55f&&intent.Move.sqrMagnitude<.22f)
+            if(u.Side==Side.Archer&&u.Bow&&distance<2.55f&&intent.Move.sqrMagnitude<.22f)
                 intent.Move=Contain(-lateral-DuelRules.Flat(u.Position).normalized*.71f,u.Position,game.Arena.Limit);
             Vector3 eye=u.Position+Vector3.up*1.15f;
             if(game.WorldCast(eye,delta,.08f,out float obstruction)&&obstruction<distance){
@@ -85,19 +85,27 @@ namespace KnightVsArcher
             if(shot.x>.105f&&u.Energy>24&&!u.Attack.HasValue){
                 i.Dodge=true;i.Move=side*.93f+line*.30f;u.TacticalState="Slip the shot";return;
             }
-            if(aware&&danger&&range<2.18f&&u.Energy>24)guardUntil=g.Clock+.26f;
-            if(g.Clock<guardUntil&&u.Energy>18&&u.Riposte<=0){
+            if(aware&&danger&&range<2.18f&&u.Energy>13)guardUntil=g.Clock+.29f;
+            if(g.Clock<guardUntil&&u.Energy>12&&u.Riposte<=0){
                 i.Guard=true;i.Move=-line*.33f+side*.36f;u.TacticalState="Cross-shaft guard";return;
+            }
+            if(e.Side==Side.Archer&&range>1.44f&&range<2.28f&&angle<33&&!low&&!u.Attack.HasValue){
+                i.Move=line;i.Sprint=true;
+                i.Strike=range>1.84f?Technique.Running:Technique.Thrust;
+                u.TacticalState="Press forward";return;
+            }
+            if(e.Side==Side.Knight&&range>2.14f&&range<2.85f&&angle<28&&!low&&Vector3.Dot(e.Velocity,line)<-2){
+                i.Move=line*.42f;i.Strike=Technique.Thrust;u.TacticalState="Intercept";return;
             }
             if(range>2.14f){
                 i.Move=(line+side*(e.Bow&&range<12?.42f:.25f)).normalized;
                 i.Sprint=!low&&u.Energy>37&&range>2.5f&&(e.Bow||range>4.5f)&&range<14;
                 u.TacticalState=i.Sprint?"Close the gap":"Find reach";return;
             }
-            i.Move=line*(range>1.86f?.53f:range<1.34f?-.72f:-.09f)+side*.33f;
+            i.Move=line*(range>1.86f?.78f:range<1.34f?-.22f:.14f)+side*.23f;
             if(!low&&angle<31&&!u.Attack.HasValue){
                 if(u.Riposte>0&&range<2.00f)i.Strike=Technique.Counter;
-                else if(range<1.17f)i.Strike=Technique.Bash;
+                else if(range<1.45f)i.Strike=e.Guard?Technique.Bash:Technique.Quick;
                 else if(range>1.58f)i.Strike=Technique.Thrust;
                 else if(e.Guard&&u.Energy>47)i.Strike=Technique.Heavy;
                 else i.Strike=Random.value<.58f?Technique.Horizontal:Technique.Diagonal;
@@ -108,16 +116,16 @@ namespace KnightVsArcher
         {
             float clinch=e.Side==Side.Mercenary?2.47f:2.24f;
             if(u.Bow&&(range<clinch||u.Ammo<=0))i.Swap=true;
-            if(!u.Bow&&u.Ammo>0&&range>5.1f)i.Swap=true;
+            if(!u.Bow&&u.Ammo>0&&range>4.55f)i.Swap=true;
             if(!u.Bow||i.Swap&&range<clinch) {
                 if(aware&&danger&&range<(e.Side==Side.Mercenary?2.35f:2.14f)&&u.Energy>16){
                     i.Move=-line*.82f+side*.53f;i.Dodge=range>1.24f;i.Guard=!i.Dodge;
                     u.TacticalState="Defend";return;
                 }
-                bool retreat=u.Ammo>0&&(range>1.38f||low)&&u.Riposte<=0;
+                bool retreat=u.Ammo>0&&u.Energy>24&&(range>1.38f||danger)&&u.Riposte<=0;
                 i.Move=line*(retreat?-1:range>1.21f?.83f:.16f)+side*(retreat?.48f:.13f);
                 i.Sprint=retreat&&!low&&range>1.8f;
-                if(range<1.57f&&!low&&!u.Attack.HasValue&&angle<37) i.Strike=u.Riposte>0?Technique.Counter:range>1.38f?Technique.Thrust:Technique.Quick;
+                if(range<1.72f&&!low&&!u.Attack.HasValue&&angle<37) i.Strike=u.Riposte>0?Technique.Counter:range>1.38f?Technique.Thrust:Technique.Quick;
                 u.TacticalState=i.Strike.HasValue?"Draw steel":retreat?"Break contact":"Engage";return;
             }
             i.Move=line*(range<7.8f?-1:range>17?.65f:-.1f)+side*(range<8?.56f:.71f);
