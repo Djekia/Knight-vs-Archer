@@ -1,2 +1,5 @@
 *.blend[1-9]
 *.lnk
+__pycache__/
+*.pyc
+*.log
