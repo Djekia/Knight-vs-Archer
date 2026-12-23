@@ -29,6 +29,18 @@ namespace KnightVsArcher
             idle+=brace*(f.GuardLine switch {Line.Up=>Vector3.up*.21f,Line.Down=>Vector3.down*.22f,
                 Line.Right=>right*.16f,_=>-right*.10f});
             var idleRoll=Vector3.Lerp(facing,Vector3.up,brace);
+            if(f.Stance>.001f&&brace<.999f){
+                // Resting stance: lean the pollaxe toward the selected cut line. It stays
+                // in the base pose so the wind-up blend starts from the held weapon.
+                f.StanceBlend(out var hold,out var point);
+                float k=f.Stance*(1-brace);
+                Vector3 aim=point-hold;
+                idle=Vector3.Lerp(idle,hold,k);
+                if(aim.sqrMagnitude>.0001f){
+                    idleAxis=Vector3.Slerp(idleAxis,aim.normalized,k);
+                    idleRoll=Vector3.Slerp(idleRoll,Mathf.Abs(Vector3.Dot(idleAxis,Vector3.up))>.87f?facing:Vector3.up,k);
+                }
+            }
             if(!(f.Attack is Technique style))return new PollaxePose(idle,idleAxis,idleRoll);
             Strike attack=DuelRules.Move(f.Side,style);
             float phase=Mathf.Clamp01((time-attack.Wind)/attack.Active);

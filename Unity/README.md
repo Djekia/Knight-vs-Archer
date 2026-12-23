@@ -46,7 +46,7 @@ In **Training**, pause to enable a moving target or sparring AI. Throughout the 
 
 ## Directional combat
 
-Flick the mouse while locked on or use the arrow keys in either camera control mode. Gold marks your selected direction. Left and right sweep from opposite sides, up cuts overhead and down rises from below. A red outer mark shows an incoming attack. The attacker's weapon also leans toward the coming line during the wind-up — right, left, up or down — before the cut starts, so the direction can be read from the pose. The defending AI watches for that wind-up and raises its guard in time to answer a telegraphed cut. Match the red mark's position and hold guard. The inner mark turns green while guarding. Sword and pollaxe parries require a match. A misplaced shield can still physically block but costs more durability and stamina and gives no counter.
+Flick the mouse while locked on or use the arrow keys in either camera control mode. Gold marks your selected direction. Left and right sweep from opposite sides, up cuts overhead and down rises from below. Your fighter's resting pose also follows the selected direction — the weapon or lead fist leans toward that line even before you attack — so the chosen cut is always visible. A red outer mark shows an incoming attack. The attacker's weapon also leans toward the coming line during the wind-up — right, left, up or down — before the cut starts, so the direction can be read from the pose. The defending AI watches for that wind-up and raises its guard in time to answer a telegraphed cut. Match the red mark's position and hold guard. The inner mark turns green while guarding. Sword and pollaxe parries require a match. A misplaced shield can still physically block but costs more durability and stamina and gives no counter.
 
 Raise a matching guard within 180 ms of melee contact to reduce the stamina cost and stagger the attacker. Press the normal attack during the riposte prompt, even while holding guard. Press an attack during the last 160 ms of recovery to queue one follow-up.
 
@@ -84,7 +84,7 @@ The Mercenary automatically spends 9 stamina to absorb one light interruption du
 - **Fighter.cs** handles Rigidbody locomotion, stamina, hit regions, shields, and attacks.
 - **DuelBrain.cs** holds difficulty-dependent tactical decisions.
 - **DuelArena.cs** builds four arena layouts with PhysX boundaries, weather, and time-of-day lighting.
-- **BipedSkin.cs** retargets the skinned Knight, Mercenary, and Archer to live joint goals. The sword, shield, pollaxe, and archer’s longbow use the exported equipment geometry with the game’s weapon pivots. **PollaxePose.cs** shares weapon poses between the two-handed rig and the hit sweeps.
+- **BipedSkin.cs** retargets the skinned Knight, Mercenary, and Archer to live joint goals. The sword, shield, pollaxe, and archer’s longbow use the exported equipment geometry with the game’s weapon pivots. The Knight’s sword is seated in the gauntlet palm (grip point and axis taken from the rig’s rest pose) and its wrist follows the blade. Armored materials carry a generated forge-grain normal and gloss detail map. **PollaxePose.cs** shares weapon poses between the two-handed rig and the hit sweeps.
 - **DuelGait.cs** computes planted steps, two-bone IK targets, jump poses, and landing compression. **FighterModel.cs** animates the rigged Archer (body from `Model Preview/company.py` and bow from `Model Preview/rig_archer.py`, driven by the game's gait and hand targets) while keeping the live bow string, nock arrow, ammo quiver, and scabbard sword procedural — including nocking, draw, and recovery. If the Archer FBXs are missing it falls back to the original primitive-built archer.
 - **ArmoryDisplay.cs** stages the menu’s live armory scene. **DuelInterface.cs** draws the tournament broadside and the controls.
 - **DuelRules.cs** contains tunable attacks, fighter defaults, and input settings.
@@ -115,7 +115,7 @@ The checks run on the project's compiled scripts inside the editor, so no player
 & 'C:\Program Files\Unity\Hub\Editor\6000.6.8f1\Editor\Unity.exe' -batchmode -nographics -projectPath . -executeMethod KnightVsArcher.SmokeTest.Run -logFile "$env:TEMP\kva-editor-smoke.log"
 ```
 
-The test covers all nine fighters (including the Archer's generated skinned rig), pollaxe active frames and parries, selectable opponents, jumping, bow draw and release, the Axeman's shield block, the Swordsman's parry, the crossbow's span and bolt damage, the wind-up telegraph poses and the AI's wind-up guard read, AI combat, results, and replay. It reports pass or failure to the log, ends in `KVA native smoke: PASS`, and exits with code 0, or 3 when a check fails or the run stalls.
+The test covers all nine fighters (including the Archer's generated skinned rig), pollaxe active frames and parries, selectable opponents, jumping, bow draw and release, the Axeman's shield block, the Swordsman's parry, the crossbow's span and bolt damage, the wind-up telegraph poses, the resting stance in every direction, the Knight's palm-to-grip fit and wrist follow, and the AI's wind-up guard read, AI combat, results, and replay. It reports pass or failure to the log, ends in `KVA native smoke: PASS`, and exits with code 0, or 3 when a check fails or the run stalls.
 
 To check a finished build instead, run its player with the same checks. The newest `Windows-*` folder is the current build:
 
@@ -125,4 +125,4 @@ $build = Get-ChildItem '.\Builds' -Directory -Filter 'Windows-*' | Sort-Object {
 ```
 
 
-Use `-batchmode -nographics -kva-balance` for 72 seeded AI matches across all venues and standard starting distances. The simulation uses 100 physics steps per second and a 55-second match clock. Use `-kva-gallery` for rendered screenshots or `-kva-gallery -kva-motion` for a 168-frame side view of the three live rigs under the system temporary folder.
+Use `-batchmode -nographics -kva-balance` for 72 seeded AI matches across all venues and standard starting distances. The simulation uses 100 physics steps per second and a 55-second match clock. Use `-kva-gallery` for rendered screenshots, `-kva-gallery -kva-stance` for each melee fighter's resting pose in all four directions (`kva-stance` in the system temporary folder, 760x900 per image) or `-kva-gallery -kva-motion` for a 168-frame side view of the three live rigs under the system temporary folder.

@@ -9,9 +9,9 @@ namespace KnightVsArcher
         private readonly struct Pose
         {
             public readonly Vector3 Position,Aim,Motion;
-            private readonly Vector4 guardPose;
+            private readonly Vector4 guardPose,readyPose;
             private readonly Line guardLine;
-            private readonly float parryPulse;
+            private readonly float parryPulse,stance;
             public readonly float Yaw,Health,Energy,Shield,Draw,GuardBlend,Dodge,DodgeAge,Step,Death,Swing,Recoil,Release,Swap,AirVelocity,Land,AimBlend,Nock,LastDraw;
             public readonly bool Guard,Bow,Sprint,Roll,Drawing,Grounded,Nocking;
             public readonly int Ammo;
@@ -19,7 +19,7 @@ namespace KnightVsArcher
             public readonly float AttackYaw;
             public Pose(Fighter f)
             {
-                guardPose=f.GuardPose;guardLine=f.GuardLine;parryPulse=f.ParryPulse;
+                guardPose=f.GuardPose;guardLine=f.GuardLine;parryPulse=f.ParryPulse;readyPose=f.ReadyPose;stance=f.Stance;
                 Position=f.transform.position;Aim=f.Aim;Yaw=f.Yaw;Health=f.Health;Energy=f.Energy;Shield=f.Shield;Draw=f.Draw;GuardBlend=f.GuardBlend;
                 Dodge=f.DodgeLeft;DodgeAge=f.DodgeAge;Step=f.StepCycle;Death=f.Death;Swing=f.AttackTime;Guard=f.Guard;Bow=f.Bow;Sprint=f.Sprint;Roll=f.Roll;
                 Drawing=f.Drawing;Ammo=f.Ammo;Attack=f.Attack;AttackYaw=f.AttackYaw;Recoil=f.Recoil;Release=f.Release;Swap=f.Swap;
@@ -29,6 +29,8 @@ namespace KnightVsArcher
             {
                 unit.GuardLine=guardLine;
                 unit.GuardPose=Vector4.Lerp(guardPose,b.guardPose,f);
+                unit.ReadyPose=Vector4.Lerp(readyPose,b.readyPose,f);
+                unit.Stance=Mathf.Lerp(stance,b.stance,f);
                 unit.ParryPulse=Mathf.Lerp(parryPulse,b.parryPulse,f);
                 unit.Yaw=Mathf.LerpAngle(Yaw,b.Yaw,f);
                 unit.transform.SetPositionAndRotation(Vector3.Lerp(Position,b.Position,f),Quaternion.Euler(0,unit.Yaw,0));

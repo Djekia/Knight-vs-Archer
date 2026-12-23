@@ -4,6 +4,13 @@ tags: [knight-vs-archer, changelog]
 
 # Knight vs Archer changelog
 
+## 1.9.8 - 2026-12-23
+
+- The resting pose now shows the selected cut direction before any attack starts. Every fighter's weapon or lead fist leans toward the chosen guard line (right, left, up or down) and returns to neutral when the guard is dropped.
+- Fixed the Knight's sword grip: the hilt now sits inside the gauntlet palm, and the blade follows the fist through every swing instead of floating beside it.
+- Gave the Knight and Mercenary armor brighter, more metallic polish with a subtle forged-metal grain, and added gilded bands, a gorget ring and rivet studs to the Knight's plate.
+- The smoke suite now checks the resting stance for all melee fighters, the Knight's palm-to-grip fit and wrist follow, and the wind-up telegraph and AI guard read. Added a `-kva-gallery -kva-stance` capture mode.
+
 ## 1.9.7 - 2026-12-23
 
 - Attack wind-ups now show the coming guard line: before a cut the weapon or fist is held right, left, up or down, then settles into the unchanged swing. The direction reads from the pose as well as the compass.

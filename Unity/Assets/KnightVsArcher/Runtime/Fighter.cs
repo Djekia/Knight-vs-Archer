@@ -25,6 +25,10 @@ namespace KnightVsArcher
         // Blend poses in simulation time, so a direction change during a held
         // block follows the same path at all frame rates and in replay.
         internal Vector4 GuardPose;
+        // Smoothed weights of the currently selected cut line, and how far the
+        // resting weapon is canted toward it.
+        internal Vector4 ReadyPose;
+        public float Stance {get;internal set;}
         internal float ParryPulse;
         internal static Vector4 GuardWeights(Line line)=>line switch {
             Line.Left=>new Vector4(1,0,0,0),Line.Up=>new Vector4(0,1,0,0),
@@ -84,6 +88,7 @@ namespace KnightVsArcher
             Bow=DuelRules.Ranged(role);
             Yaw=transform.eulerAngles.y;
             Aim=Facing;
+            ReadyPose=GuardWeights(Line.Left);
             Body=gameObject.AddComponent<Rigidbody>();
             Body.mass=role switch {Side.Elmin=>133,Side.Lion=>94,Side.Knight=>104,Side.Mercenary=>91,Side.Axeman=>97,Side.Huscarl=>85,Side.Swordsman=>78,Side.Crossbowman=>80,_=>75};
             Body.interpolation=RigidbodyInterpolation.Interpolate;
@@ -229,6 +234,9 @@ namespace KnightVsArcher
                 match.Fx(Position+Vector3.up*.07f,false,10);match.Audio.Play("step");
             }
             AnimateGuard(dt);
+            ReadyPose=Vector4.Lerp(ReadyPose,GuardWeights(GuardLine),1-Mathf.Exp(-dt*16));
+            bool ready=canMove&&!Attack.HasValue&&DodgeLeft==0&&Swap==0&&!Bow;
+            Stance=Mathf.MoveTowards(Stance,ready?1:0,dt*(ready?4.8f:10f));
             Sprint=!intent.Walk&&canMove&&Grounded&&DodgeLeft==0&&!Attack.HasValue&&!Guard&&intent.Sprint&&!Drawing&&!intent.AimHeld&&intent.Move.sqrMagnitude>.05f&&Energy>10&&!Exhausted;
             if(jumpBuffer>0&&ledgeGrace>0&&canMove&&DodgeLeft==0&&!Attack.HasValue&&Spend(Side switch {Side.Knight=>12,Side.Axeman or Side.Lion=>11,Side.Mercenary=>10,_=>8})){
                 v.y=Side switch {Side.Elmin=>4.12f,Side.Knight=>4.05f,Side.Axeman or Side.Lion=>4.20f,Side.Mercenary=>4.41f,Side.Swordsman=>4.70f,_=>4.72f};
@@ -365,6 +373,32 @@ namespace KnightVsArcher
             hand=Vector3.Lerp(holdHand,startHand,settle);
             tip=Vector3.Lerp(holdTip,startTip,settle);
         }
+        // Resting stance for a selected cut line: the weapon stays canted toward the
+        // direction the next attack will use, so the choice reads before the wind-up.
+        internal void StanceTarget(Line line,out Vector3 hand,out Vector3 tip)
+        {
+            Strike a=DuelRules.Move(Side,DuelRules.Cut(line));
+            var cue=DuelRules.Stance(line);
+            Vector3 face=DuelRules.Axis(Yaw),right=Vector3.Cross(Vector3.up,face);
+            float ranged=DuelRules.Ranged(Side)?.79f:1;
+            float cap=line switch {Line.Up=>1.45f,Line.Down=>.92f,_=>1.40f};
+            float hold=line==Line.Down?.42f:.58f;
+            Vector3 sweep=DuelRules.Axis(Yaw+cue.Angle);
+            hand=Position+sweep*hold+right*(a.Poke?.08f:.10f)
+                +Vector3.up*Mathf.Clamp(Mathf.Lerp(1.10f,cue.Height,.59f),.74f,1.80f);
+            tip=Position+sweep*Mathf.Min(a.Reach,cap)*.90f*ranged+Vector3.up*cue.Height;
+        }
+        internal void StanceBlend(out Vector3 hand,out Vector3 tip)
+        {
+            hand=tip=Vector3.zero;
+            Vector4 w=ReadyPose;
+            for(int i=0;i<4;i++){
+                float k=i==0?w.x:i==1?w.y:i==2?w.z:w.w;
+                if(k<.001f)continue;
+                StanceTarget((Line)i,out var h,out var t);
+                hand+=h*k;tip+=t*k;
+            }
+        }
         public void BladePose(float time,out Vector3 hand,out Vector3 tip)
         {
             if(Side==Side.Mercenary){
@@ -382,15 +416,20 @@ namespace KnightVsArcher
             Vector3 face=DuelRules.Axis(yaw), right=Vector3.Cross(Vector3.up,face);
             hand=Position+right*.36f+face*.26f+Vector3.up*(Guard?.95f:1.11f);
             tip=hand+face*.64f+right*.26f+Vector3.up*(Guard?.50f:-.34f);
-            if(!(Attack is Technique technique)){
-                if(!DuelRules.Shielded(Side)&&GuardBlend>.01f){
-                    hand+=Vector3.up*.22f*GuardBlend;
-                    Vector3 guard=GuardLine switch {Line.Up=>Vector3.up*.63f-right*.32f,Line.Down=>-Vector3.up*.51f-right*.49f,
-                        Line.Right=>right*.34f+Vector3.up*.59f,_=>-right*.62f+Vector3.up*.28f};
-                    tip=Vector3.Lerp(tip,hand+guard+face*.28f,GuardBlend);
-                }
-                return;
+            if(!DuelRules.Shielded(Side)&&GuardBlend>.01f&&!(Attack is Technique)){
+                hand+=Vector3.up*.22f*GuardBlend;
+                Vector3 guard=GuardLine switch {Line.Up=>Vector3.up*.63f-right*.32f,Line.Down=>-Vector3.up*.51f-right*.49f,
+                    Line.Right=>right*.34f+Vector3.up*.59f,_=>-right*.62f+Vector3.up*.28f};
+                tip=Vector3.Lerp(tip,hand+guard+face*.28f,GuardBlend);
             }
+            // Resting stance is part of the idle base, so a swing starts from the held pose.
+            if(Stance>.001f){
+                StanceBlend(out var rest,out var restTip);
+                float k=Stance*(1-GuardBlend);
+                hand=Vector3.Lerp(hand,rest,k);
+                tip=Vector3.Lerp(tip,restTip,k);
+            }
+            if(!(Attack is Technique technique))return;
             Strike a=DuelRules.Move(Side,technique);
             if(time<a.Wind){
                 CuePose(technique,time,out var hold,out var point);

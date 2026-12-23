@@ -267,11 +267,47 @@ namespace KnightVsArcher
             }
             target.Release();Destroy(target);Destroy(image);
         }
+        // Resting stance per selected cut line, captured from the front so the
+        // weapon cant, wind-up and grip can be reviewed together.
+        private IEnumerator StanceStudy(DuelGame game,string temp)
+        {
+            string folder=Path.Combine(temp,"kva-stance");
+            Directory.CreateDirectory(folder);
+            game.Settings.venue=Venue.CastleCourtyard;game.Settings.daylight=Daylight.Day;game.Settings.weather=Weather.Sunny;
+            game.Settings.shadows=true;game.Settings.graphics=2;game.Settings.opponent=OpponentChoice.Default;
+            var cam=game.View.Camera;
+            var target=new RenderTexture(760,900,24){antiAliasing=4};
+            var image=new Texture2D(760,900,TextureFormat.RGB24,false);
+            foreach(var side in new[]{Side.Knight,Side.Mercenary,Side.Swordsman,Side.Elmin}){
+                game.Settings.role=side;
+                game.StartDuel(side,true);
+                game.Pause();
+                var f=game.Controlled;
+                foreach(Line line in System.Enum.GetValues(typeof(Line))){
+                    for(int tick=0;tick<32;tick++)f.Simulate(new Intent{Yaw=f.Yaw,GuardLine=line},.01f,game);
+                    f.Model.Pose(f,false,0);
+                    yield return new WaitForEndOfFrame();
+                    Vector3 focus=f.Position+Vector3.up*1.12f+f.Facing*.2f;
+                    float lean=line==Line.Right?1.05f:line==Line.Left?-1.05f:.5f;
+                    cam.transform.position=focus+f.Facing*3.5f+f.transform.right*lean+Vector3.up*.2f;
+                    cam.transform.LookAt(focus);cam.fieldOfView=34;
+                    cam.targetTexture=target;cam.Render();RenderTexture.active=target;
+                    image.ReadPixels(new Rect(0,0,760,900),0,0);image.Apply();
+                    File.WriteAllBytes(Path.Combine(folder,side+"-"+line+".png"),image.EncodeToPNG());
+                    RenderTexture.active=null;cam.targetTexture=null;
+                }
+            }
+            target.Release();Destroy(target);Destroy(image);
+        }
         private IEnumerator Start()
         {
             string temp=Path.GetTempPath();
             var game=GetComponent<DuelGame>();
             game.Settings.master=0;game.Settings.role=Side.Knight;
+            if(System.Array.Exists(System.Environment.GetCommandLineArgs(),v=>v=="-kva-stance")){
+                yield return StanceStudy(game,temp);
+                Application.Quit(0);yield break;
+            }
             bool lion=System.Array.Exists(System.Environment.GetCommandLineArgs(),v=>v=="-kva-lion");
             bool huscarl=System.Array.Exists(System.Environment.GetCommandLineArgs(),v=>v=="-kva-huscarl");
             if(huscarl||lion||System.Array.Exists(System.Environment.GetCommandLineArgs(),v=>v=="-kva-elmin")){

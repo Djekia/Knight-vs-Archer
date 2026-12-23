@@ -13,6 +13,44 @@ namespace KnightVsArcher
         private const string ArcherGearResource="Characters/Archer_Equipment";
         private static Dictionary<string,Material> finish;
         private static Material hide,flap,stud,ankle;
+        private static Texture2D detailNormal,detailGloss;
+        // Tileable forged-steel surface: hammered dents and brushed streaks that
+        // modulate normals and smoothness on every metal finish.
+        private static void DetailMaps()
+        {
+            if(detailNormal)return;
+            const int n=256;
+            detailNormal=new Texture2D(n,n,TextureFormat.RGBA32,true){name="Forged steel detail",wrapMode=TextureWrapMode.Repeat,anisoLevel=4};
+            detailGloss=new Texture2D(n,n,TextureFormat.RGBA32,true){name="Forged steel gloss",wrapMode=TextureWrapMode.Repeat,anisoLevel=4};
+            var heights=new float[n*n];var streaks=new float[n*n];
+            var rnd=new System.Random(7319);
+            for(int k=0;k<20;k++){
+                int fx=rnd.Next(-11,12),fy=rnd.Next(-11,12);
+                if(fx==0&&fy==0)fx=5;
+                float amp=(float)(.4+rnd.NextDouble()*.6)/Mathf.Sqrt(fx*fx+fy*fy);
+                float phase=(float)(rnd.NextDouble()*Mathf.PI*2);
+                for(int y=0;y<n;y++)for(int x=0;x<n;x++)
+                    heights[x+y*n]+=amp*Mathf.Sin(((x*fx+y*fy)/(float)n)*Mathf.PI*2+phase);
+            }
+            for(int k=0;k<9;k++){
+                int fx=rnd.Next(-3,4),fy=rnd.Next(9,29);
+                float amp=(float)(.4+rnd.NextDouble()*.6);
+                float phase=(float)(rnd.NextDouble()*Mathf.PI*2);
+                for(int y=0;y<n;y++)for(int x=0;x<n;x++)
+                    streaks[x+y*n]+=amp*Mathf.Sin(((x*fx+y*fy)/(float)n)*Mathf.PI*2+phase);
+            }
+            var pixels=new Color32[n*n];var gloss=new Color32[n*n];
+            for(int y=0;y<n;y++)for(int x=0;x<n;x++){
+                float l=heights[((x+n-1)%n)+y*n],r=heights[((x+1)%n)+y*n];
+                float d=heights[x+((y+n-1)%n)*n],u=heights[x+((y+1)%n)*n];
+                var normal=new Vector3((l-r)*1.25f,(d-u)*1.25f,1).normalized;
+                pixels[x+y*n]=new Color32((byte)((normal.x*.5f+.5f)*255),(byte)((normal.y*.5f+.5f)*255),(byte)((normal.z*.5f+.5f)*255),255);
+                float smooth=Mathf.Clamp01(.90f+streaks[x+y*n]*.04f);
+                gloss[x+y*n]=new Color32(255,255,255,(byte)(smooth*255));
+            }
+            detailNormal.SetPixels32(pixels);detailNormal.Apply();
+            detailGloss.SetPixels32(gloss);detailGloss.Apply();
+        }
         public Transform Root {get;}
         private readonly Transform[] bones;
         private readonly Quaternion[] bind;
@@ -25,6 +63,13 @@ namespace KnightVsArcher
         private readonly Vector3 wristOffset;
         private readonly Quaternion gripRotation;
         private readonly Quaternion palmBind;
+        // Gothic Knight sword hand: palm point, grip axis and back-of-hand direction in Hand_R space.
+        private readonly Vector3 knightPalm, knightGrip, knightFlat;
+        public const float SwordTip=.949f, GripCentre=-.005f;
+        internal bool KnightRig=>knightRig;
+        internal Vector3 KnightPalm=>arms[1].End.TransformPoint(knightPalm);
+        internal Vector3 KnightGrip=>arms[1].End.rotation*knightGrip;
+        internal Vector3 KnightFlat=>arms[1].End.rotation*knightFlat;
         // Matches the Swordsman glove in company.py. The shaft crosses the
         // palm diagonally, leaving the wrist free to follow the forearm.
         internal static readonly Vector3 GloveSpan=Quaternion.AngleAxis(35,Vector3.right)*Vector3.up;
@@ -94,6 +139,15 @@ namespace KnightVsArcher
                 var arm=arms[1];
                 var axis=arm.End.position-arm.Joint.position;
                 palmBind=Quaternion.Inverse(Quaternion.LookRotation(axis,Root.parent.forward))*arm.End.rotation;
+            }
+            if(knightRig){
+                // rig_knight.py places the palm .093 m along the hand bone and the curled
+                // fingers around an axis parallel to the figure's forward.
+                var hand=arms[1].End;var figure=Root.parent;
+                float length=.093f*Root.localScale.x;
+                knightPalm=hand.InverseTransformPoint(hand.position+hand.up*length-figure.right*(.009f*Root.localScale.x));
+                knightGrip=hand.InverseTransformDirection(figure.forward).normalized;
+                knightFlat=hand.InverseTransformDirection(figure.right).normalized;
             }
             if(mercenary){
                 var figure=Root.parent;
@@ -215,18 +269,18 @@ namespace KnightVsArcher
                 string key=(company?"ranger/":"armor/")+raw.name;
                 if(!finish.TryGetValue(key,out var material)){
                     var (color,metal,gloss)=raw.name switch {
-                        "Mat_PlateSteel"=>(0xa7b4c0u,.74f,.54f),"Mat_BladeSteel"=>(0xc5c7c9u,.91f,.78f),
-                        "Mat_DarkSteel"=>(0x4d545du,.74f,.50f),"Mat_Chainmail"=>(0x3a3e45u,.65f,.40f),
-                        "Mat_BrassGold"=>(0xc3954eu,.78f,.59f),"Mat_Leather"=>(0x614232u,.03f,.33f),
-                        "Mat_LeatherDark"=>(0x36291fu,.03f,.23f),"Mat_FabricCrimson"=>(0x962532u,0f,.24f),
+                        "Mat_PlateSteel"=>(0xb2bfcbu, .82f,.66f),"Mat_BladeSteel"=>(0xd0d3d6u,.93f,.82f),
+                        "Mat_DarkSteel"=>(0x555d67u,.80f,.58f),"Mat_Chainmail"=>(0x40454du,.70f,.46f),
+                        "Mat_BrassGold"=>(0xd2a455u,.84f,.70f),"Mat_Leather"=>(0x6a4937u,.03f,.38f),
+                        "Mat_LeatherDark"=>(0x3b2d22u,.03f,.28f),"Mat_FabricCrimson"=>(0xa12a37u,0f,.27f),
                         "Mat_VoidDark"=>(0x121114u,0f,.10f),_=>(0x828282u,.1f,.25f)
                     };
                     (color,metal,gloss)=raw.name switch {
-                        "Mat_WornSteel"=>(0x87919au,.79f,.55f),"Mat_BrightEdgeSteel"=>(0xbfc8d0u,.90f,.70f),
-                        "Mat_DarkIron"=>(0x454750u,.75f,.42f),"Mat_BrassAged"=>(0xa28452u,.69f,.51f),
-                        "Mat_FurPelt"=>(0x6e5340u,0f,.16f),"Mat_BrigandineCloth"=>(0x315657u,0f,.19f),
-                        "Mat_Gambeson"=>(0x83745bu,0f,.20f),"Mat_Trousers"=>(0x5f5045u,0f,.20f),
-                        "Mat_LeatherWorn"=>(0x775537u,.04f,.28f),"Mat_AshWood"=>(0x745438u,.03f,.25f),
+                        "Mat_WornSteel"=>(0x939ea8u,.85f,.66f),"Mat_BrightEdgeSteel"=>(0xcbd3dau,.92f,.80f),
+                        "Mat_DarkIron"=>(0x4d4f59u,.80f,.52f),"Mat_BrassAged"=>(0xb5945cu,.78f,.64f),
+                        "Mat_FurPelt"=>(0x6e5340u,0f,.16f),"Mat_BrigandineCloth"=>(0x315657u,0f,.24f),
+                        "Mat_Gambeson"=>(0x83745bu,0f,.24f),"Mat_Trousers"=>(0x5f5045u,0f,.24f),
+                        "Mat_LeatherWorn"=>(0x775537u,.04f,.33f),"Mat_AshWood"=>(0x745438u,.03f,.30f),
                         "Mat_Feather"=>(0x9b4333u,0f,.24f),_=>(color,metal,gloss)
                     };
                     (color,metal,gloss)=!company?(color,metal,gloss):raw.name switch {
@@ -262,13 +316,20 @@ namespace KnightVsArcher
                         "Mat_FletchingRed"=>(0xad291fu,0f,.25f),_=>(color,metal,gloss)
                     };
                     material=Material(raw.name+" · arena",Hex(color),metal,gloss);
+                    if(metal>=.6f){
+                        DetailMaps();
+                        bool blade=raw.name is "Mat_BladeSteel" or "Mat_BrightEdgeSteel";
+                        material.SetTexture("_BumpMap",detailNormal);material.SetFloat("_BumpScale",blade?.025f:.08f);
+                        material.SetTexture("_MetallicGlossMap",detailGloss);material.SetFloat("_GlossMapScale",1f);
+                        material.EnableKeyword("_NORMALMAP");material.EnableKeyword("_METALLICGLOSSMAP");
+                    }
                     finish.Add(key,material);
                 }
                 parts[i]=material;
             }
             renderer.sharedMaterials=parts;
         }
-        public void Pose(Fighter f,DuelGait gait,Vector3 leftHand,Vector3 rightHand,float clock,bool firstPerson,PollaxePose? held=null,Transform heldItem=null)
+        public void Pose(Fighter f,DuelGait gait,Vector3 leftHand,Vector3 rightHand,float clock,bool firstPerson,PollaxePose? held=null,Transform heldItem=null,Vector3? swordAim=null)
         {
             if(f.Side==Side.Elmin){
                 head.localScale=Vector3.one*(firstPerson?.001f:1f);
@@ -351,6 +412,15 @@ namespace KnightVsArcher
                 }
                 Vector3 wrist=hand+new Vector3((i*2-1)*-.012f,.011f,-.057f);
                 Drive(arms[i],figure.TransformPoint(wrist),figure.right*(i*2-1)*.65f-figure.up*.62f-figure.forward*.33f);
+            }
+            if(knightRig&&swordAim is Vector3 aim){
+                // Turn the gauntlet so the hilt runs through the curled fingers.
+                var hand=arms[1].End;
+                Quaternion natural=hand.rotation;
+                Quaternion full=Quaternion.FromToRotation(natural*knightGrip,aim)*natural;
+                float angle=Quaternion.Angle(natural,full);
+                if(angle>85f)full=Quaternion.Slerp(natural,full,85f/angle);
+                hand.rotation=full;
             }
         }
         private void PoseFalchion(Transform figure,Vector3 target,Transform item,Fighter f)

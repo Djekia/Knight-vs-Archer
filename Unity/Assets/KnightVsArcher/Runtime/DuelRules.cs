@@ -114,6 +114,10 @@ namespace KnightVsArcher
         public static Cue Windup(Line line)=>line switch {
             Line.Up=>new Cue(0,2.50f),Line.Down=>new Cue(0,.38f),Line.Left=>new Cue(-95,1.50f),_=>new Cue(95,1.50f),
         };
+        // Ready stance: while a cut direction is selected the weapon rests canted toward it.
+        public static Cue Stance(Line line)=>line switch {
+            Line.Up=>new Cue(0,2.10f),Line.Down=>new Cue(0,.52f),Line.Left=>new Cue(-74,1.44f),_=>new Cue(74,1.44f),
+        };
         public static readonly Strike[] Moves={
             new("Horizontal slash",30,14,.25f,.19f,.32f,1.79f,-86,81,1.40f,1.34f),
             new("Vertical slash",40,16,.32f,.18f,.37f,1.79f,-8,7,2.42f,.55f),

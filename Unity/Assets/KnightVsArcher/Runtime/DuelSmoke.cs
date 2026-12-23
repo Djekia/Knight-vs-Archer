@@ -259,6 +259,53 @@ namespace KnightVsArcher
             g.Settings.opponent=OpponentChoice.Default;
             return true;
         }
+        private static bool Stance(DuelGame g)
+        {
+            // The resting weapon and fist show the selected cut line before any wind-up.
+            g.Settings.opponent=OpponentChoice.Default;
+            foreach(var side in new[]{Side.Knight,Side.Swordsman,Side.Huscarl,Side.Lion,Side.Axeman,Side.Mercenary}){
+                g.StartDuel(side,true);
+                var f=g.Controlled;
+                foreach(Line line in System.Enum.GetValues(typeof(Line))){
+                    for(int tick=0;tick<34;tick++)f.Simulate(new Intent{Yaw=f.Yaw,GuardLine=line},.01f,g);
+                    f.Model.Pose(f,false,0);
+                    Vector3 aim=f.Model.DisplayWeapon.forward;
+                    float right=Vector3.Dot(aim,f.transform.right),up=Vector3.Dot(aim,Vector3.up);
+                    float score=line switch {Line.Left=>-right,Line.Right=>right,Line.Up=>up,_=>-up};
+                    if(!Check(score>=.25f,$"{side} stance {line} points right {right:F2} up {up:F2}"))return false;
+                }
+            }
+            g.StartDuel(Side.Elmin,true);
+            var fists=g.Controlled;
+            foreach(Line line in System.Enum.GetValues(typeof(Line))){
+                for(int tick=0;tick<34;tick++)fists.Simulate(new Intent{Yaw=fists.Yaw,GuardLine=line},.01f,g);
+                int lead=line==Line.Left?-1:1;
+                Vector3 local=Boxing.Hand(fists,lead,0,0);
+                float score=line switch {Line.Left=>-local.x,Line.Right=>local.x,Line.Up=>local.y-1.55f,_=>1.35f-local.y};
+                if(!Check(score>=.2f,$"Elmin stance {line} fist ({local.x:F2}, {local.y:F2}, {local.z:F2})"))return false;
+            }
+            // The Knight's sword sits in the gauntlet: palm on the grip, blade along the fist.
+            g.StartDuel(Side.Knight,true);
+            var knight=g.Controlled;
+            float worstGap=0,worstTurn=0,worstZ=0;
+            foreach(Technique move in new[]{Technique.Horizontal,Technique.Vertical,Technique.Thrust,Technique.Heavy}){
+                var strike=DuelRules.Move(Side.Knight,move);
+                foreach(float at in new[]{-1f,strike.Wind*.3f,strike.Wind*.58f,strike.Wind+.06f,strike.Wind+strike.Active*.5f}){
+                    knight.Attack=at<0?null:move;knight.AttackYaw=knight.Yaw;knight.AttackTime=Mathf.Max(0,at);
+                    knight.Model.Pose(knight,false,0);
+                    var weapon=knight.Model.DisplayWeapon;
+                    Vector3 local=weapon.InverseTransformPoint(knight.Model.SwordPalm);
+                    worstGap=Mathf.Max(worstGap,Mathf.Sqrt(local.x*local.x+local.y*local.y));
+                    worstZ=Mathf.Max(worstZ,Mathf.Abs(local.z-BipedSkin.GripCentre));
+                    knight.BladePose(knight.AttackTime,out var hand,out var tip);
+                    worstTurn=Mathf.Max(worstTurn,Vector3.Angle(weapon.forward,(tip-hand).normalized));
+                }
+            }
+            knight.Attack=null;knight.AttackTime=0;
+            if(!Check(worstGap<.02f&&worstZ<.02f,$"Knight sword palm sits on the grip, off axis {worstGap:F3} along {worstZ:F3}"))return false;
+            if(!Check(worstTurn<35f,$"Knight blade follows the fist through the swing, worst {worstTurn:F1} degrees"))return false;
+            return true;
+        }
         private static bool TelegraphGuard(DuelGame g)
         {
             // The defender AI takes one reaction beat inside the visible wind-up, so a
@@ -359,6 +406,7 @@ namespace KnightVsArcher
                 Finish(true);yield break;
             }
             if(!Telegraph(g))yield break;
+            if(!Stance(g))yield break;
             if(!TelegraphGuard(g))yield break;
             if(!Check(g.Audio.SongsLoaded,"Both full-length musical recordings loaded"))yield break;
             if(!Check(g.Audio.RecordedImpactsLoaded&&g.Audio.PollaxeLeadIn>.20f&&g.Audio.PollaxeLeadIn<.45f,
@@ -732,6 +780,7 @@ namespace KnightVsArcher
                     $"Guard {guardLine} hand travel {Vector3.Distance(previous,last):F3}, max step {largestStep:F3}"))yield break;
             }
             for(int frame=0;frame<28;frame++)sword.Simulate(new Intent{Yaw=0},.01f,g);
+            sword.Stance=0;
             sword.Model.Pose(sword,false,0);
             if(!Check(Vector3.Distance(idlePalm,Palm())<.03f,"Hand lowers to carry on guard release"))yield break;
             foreach(Technique move in new[]{Technique.Horizontal,Technique.Reverse,Technique.Vertical,Technique.Rising,Technique.Thrust}){

@@ -28,6 +28,9 @@ namespace KnightVsArcher
         internal Vector3 GripAxis=>rig.WristFrame*BipedSkin.GloveSpan;
         internal Vector3 ForearmAxis=>rig.ForearmAxis;
         internal Transform DisplayWeapon=>sword;
+        internal bool KnightGrip=>rig!=null&&rig.KnightRig;
+        internal Vector3 SwordPalm=>rig.KnightPalm;
+        internal Vector3 SwordGrip=>rig.KnightGrip;
         internal float GripGap=>Vector3.Distance(sword.TransformPoint(Vector3.forward*.055f),rig.SwordPalm);
         internal Transform ImpactBone(Region region,Vector3 point)=>rig?.ImpactBone(region,point)??Figure;
         internal Vector3 Hip=>rig.Hip;
@@ -524,6 +527,16 @@ namespace KnightVsArcher
             }
             hand=Figure.TransformPoint(local);
             rotation=Figure.rotation*pose;
+            if(f.Stance>.001f&&f.GuardBlend<.999f){
+                // Resting stance: cant the weapon toward the selected cut line. It stays
+                // in the base pose so the wind-up blend starts from the held weapon.
+                f.StanceBlend(out var hold,out var point);
+                float k=f.Stance*(1-guard);
+                Vector3 axis=point-hold;
+                hand=Vector3.Lerp(hand,hold,k);
+                if(axis.sqrMagnitude>.0001f)
+                    rotation=Quaternion.Slerp(rotation,Quaternion.LookRotation(axis,Mathf.Abs(Vector3.Dot(axis.normalized,Vector3.up))>.95f?root.forward:root.up),k);
+            }
             if(!(f.Attack is Technique move))return;
             Strike strike=DuelRules.Move(f.Side,move);
             float t=f.AttackTime;
@@ -596,24 +609,30 @@ namespace KnightVsArcher
                 cape.vertices=capeVertices;cape.RecalculateNormals();
             }
 
-            Vector3 hand,tip;
+            Vector3 hand,tip,direction=Vector3.forward;
+            // The rigged Knight carries the sword in the gauntlet: the hilt follows the
+            // hand bone's palm and grip axis instead of the raw sweep target.
+            bool knightGrip=rig!=null&&rig.KnightRig&&!f.Bow;
             if(singleEdged){
                 Carry(f,gait,clock,out hand,out var rotation);
                 tip=hand+rotation*Vector3.forward;
                 sword.SetPositionAndRotation(hand,rotation);
                 sword.localScale=Vector3.one;
+                direction=rotation*Vector3.forward;
             }else{
                 f.BladePose(f.AttackTime,out hand,out tip);
                 if(!f.Attack.HasValue&&!f.Guard){
                     var move=(Figure.TransformPoint(gait.FreeHand(1))-hand)*gait.Motion*Mathf.Lerp(.50f,.74f,gait.Run);
                     hand+=move;tip+=move;
                 }
-                Vector3 direction=tip-hand;
-                sword.SetPositionAndRotation(hand,Quaternion.LookRotation(direction,Vector3.up));
-                sword.localScale=new Vector3(1,1,direction.magnitude);
+                direction=tip-hand;
+                if(!knightGrip){
+                    sword.SetPositionAndRotation(hand,Quaternion.LookRotation(direction,Vector3.up));
+                    sword.localScale=new Vector3(1,1,direction.magnitude);
+                }
             }
             sword.gameObject.SetActive(!f.Bow);
-            if(f.Dead) {
+            if(f.Dead&&!knightGrip) {
                 sword.position=new Vector3(hand.x+go*.36f,Mathf.Lerp(hand.y,.09f,go),hand.z);
                 sword.rotation=Quaternion.Slerp(sword.rotation,Quaternion.Euler(0,f.Yaw+79,axeman?90:0),go);
             }
@@ -650,7 +669,18 @@ namespace KnightVsArcher
                     left=Vector3.Lerp(left,new Vector3(-.32f,1.08f+gait.Pelvis,.18f),1-gait.Motion);
                     left=Vector3.Lerp(left,new Vector3(-.38f,1.31f+gait.Pelvis,.16f),brace);
                 }
-                rig.Pose(f,gait,left,right,clock,first,heldItem:singleEdged&&!f.Dead?sword:null);
+                rig.Pose(f,gait,left,right,clock,first,heldItem:singleEdged&&!f.Dead?sword:null,
+                    swordAim:knightGrip?direction.normalized:(Vector3?)null);
+                if(knightGrip){
+                    Vector3 blade=rig.KnightGrip,palm=rig.KnightPalm;
+                    float length=Mathf.Clamp(Vector3.Distance(palm,tip)/(BipedSkin.SwordTip-BipedSkin.GripCentre),.5f,2.2f);
+                    sword.SetPositionAndRotation(palm-blade*(BipedSkin.GripCentre*length),Quaternion.LookRotation(blade,rig.KnightFlat));
+                    sword.localScale=new Vector3(1,1,length);
+                    if(f.Dead){
+                        sword.position=new Vector3(palm.x+go*.36f,Mathf.Lerp(palm.y,.09f,go),palm.z);
+                        sword.rotation=Quaternion.Slerp(sword.rotation,Quaternion.Euler(0,f.Yaw+79,0),go);
+                    }
+                }
                 if(f.Dead)rig.Collapse(f);
                 return;
             }

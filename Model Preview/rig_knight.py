@@ -332,6 +332,16 @@ def regalia(obj,cloth):
             for i in range(3):
                 stud(s*(.017+.026*i),1.612+.003*i,1,.005)
             strip([[(s*(.024+.057*i/23+d),1.782-.067*i/23,.0025) for d in (-.002,.002)] for i in range(24)],1,gold)
+        # Riveted plates and gilded bands (1.9.8): band above the belt, gorget ring,
+        # stud columns on the breastplate flank, pauldron and tassets, and tasset edging.
+        for s in (-1,1):
+            strip([[(s*i*.148/24,1.146+k,.0025) for k in (0,.007,.014)] for i in range(25)],-1,gold)
+            strip([[(s*i*.062/14,1.516+.020*(i/14)**1.6+k,.0025) for k in (0,.005)] for i in range(15)],-1,gold)
+            for z in (1.43,1.37,1.31,1.25,1.19): stud(s*.132,z,-1,.0055)
+            for z in (1.42,1.36,1.30): stud(s*.262,z,-1,.006)
+            for z in (1.01,.95,.89): stud(s*.126,z,-1,.005)
+            stud(s*.118,.50,-1,.006)
+            strip([[(s*(.138+.004*math.sin(math.pi*i/18)),.882+.128*i/18+k,.002) for k in (0,.005)] for i in range(19)],-1,gold)
     mesh.to_mesh(obj.data);mesh.free();obj.data.update()
 
 regalia(body,False)

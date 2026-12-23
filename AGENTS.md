@@ -44,7 +44,7 @@ UNITY="/c/Program Files/Unity/Hub/Editor/6000.6.8f1/Editor/Unity.exe"
 
 Rendered review modes (player, `-kva-gallery` prefix, output goes to the system temp folder):
 `-kva-portraits`, `-kva-motion`, `-kva-bard` (+ `-kva-bard-film`), `-kva-falls`,
-`-kva-guard-study`, `-kva-wrist-study`, `-kva-lion`, `-kva-huscarl`, `-kva-elmin` (+ `-kva-film`),
+`-kva-guard-study`, `-kva-wrist-study`, `-kva-stance`, `-kva-lion`, `-kva-huscarl`, `-kva-elmin` (+ `-kva-film`),
 `-kva-lamps`. Add `-kva-display-test` to `-kva-smoke` (windowed player, not headless) to cycle
 display modes and measure FPS caps.
 
@@ -61,7 +61,7 @@ display modes and measure FPS caps.
   Elmin -> `Boxing`; Mercenary -> `PollaxePose`; single-edged (Axeman, Swordsman, Huscarl, Lion) ->
   `Carry` + `BipedSkin.PoseFalchion`; everyone else (Knight, Archer, Crossbowman) -> `BladePose`.
 - `DuelInterface.cs` - all IMGUI: menu, HUD, compass, settings, field guide, results.
-- `DuelSmoke.cs` (runtime) - the smoke suite (~490 checks) and `-kva-balance`; runs in the player via
+- `DuelSmoke.cs` (runtime) - the smoke suite (~520 checks) and `-kva-balance`; runs in the player via
   `-kva-smoke` or in the editor via `Editor/SmokeTest.cs`.
 - `Editor/WindowsBuild.cs` - `Prepare()` (materials, import settings, validation) and `Build()`.
 - `Model Preview/` - Blender sources and Python generators; FBXs export into
@@ -83,6 +83,18 @@ display modes and measure FPS caps.
 - Melee damage/guard direction comes from `DuelRules.Direction(technique)`; the HUD compass, the wind-up
   cue and the AI guard line use the same mapping. `DuelBrain` gets one reaction beat per wind-up
   (`Fighter.Swings`, `readAt`) and holds a raised guard through the swing (`Hold`).
+- The resting stance shows `Fighter.GuardLine` before any attack. `DuelRules.Stance(line)` feeds
+  `Fighter.StanceTarget`/`StanceBlend` via `ReadyPose` and `Stance` (0..1). Stance is part of the idle
+  base in `BladePose`, `PollaxePose.Sample`, `FighterModel.Carry` and `Boxing.Hand`, applied even while
+  an attack is winding up so the swing starts from the held pose. `DuelSnapshot` stores `readyPose` and
+  `stance`; a test that compares the unposed idle hand must clear `Stance` first.
+- Knight sword placement: `BipedSkin.Pose(..., swordAim)` turns `Hand_R` toward the blade (85 degree
+  limit) and `FighterModel.Pose` seats the hilt at `KnightPalm - blade*(GripCentre*length)` using
+  `KnightGrip`/`KnightFlat`. `knightGrip` is any knight-rig fighter without a bow. Smoke checks palm
+  off-axis/along and blade-vs-fist angle.
+- Armored materials (metal >= .6) get `BipedSkin.DetailMaps()` normal and gloss detail maps; bump scale
+  is lower for blades than for plate. `rig_knight.py --body-only` rebuilds the Knight body (regalia
+  studs, bands, gorget) and `Gothic_Knight.fbx`.
 - `DuelSettings` saves to PlayerPrefs key `KVA-settings-v1`; add migrations in `FromSaved` and
   keep `RestoreDefaults` overwriting in place (the armory holds the reference).
 - `DuelGame` samples input edges in `Update` and consumes them in `FixedUpdate` (100 Hz, `Step=.01`).

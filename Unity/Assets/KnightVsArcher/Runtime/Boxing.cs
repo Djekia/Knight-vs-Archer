@@ -32,6 +32,17 @@ namespace KnightVsArcher
             Vector4 w=f.GuardPose;
             var guard=new Vector3(side*.115f+(w.z-w.x)*.135f,1.65f+.135f*w.y-.30f*w.w+bob,.36f);
             rest=Vector3.Lerp(rest,guard,f.GuardBlend);
+            if(f.Stance>.001f&&f.GuardBlend<.999f){
+                // Resting stance: lead fist drawn to the selected cut line.
+                Vector4 weights=f.ReadyPose;
+                float k=f.Stance*(1-f.GuardBlend);
+                Vector3 goal=rest;
+                if(side<0)
+                    goal+=weights.x*(new Vector3(-.56f,1.42f,.20f)-rest)+weights.w*(new Vector3(-.24f,1.08f,.42f)-rest);
+                else
+                    goal+=weights.z*(new Vector3(.56f,1.42f,.20f)-rest)+weights.y*(new Vector3(0,1.92f,.30f)-rest)+weights.w*(new Vector3(.24f,1.08f,.42f)-rest);
+                rest=Vector3.Lerp(rest,goal,k);
+            }
             if(f.Attack is not Technique move)return rest;
             var a=DuelRules.Move(Side.Elmin,move);
             float t=Mathf.Clamp01((time-a.Wind)/a.Active);
