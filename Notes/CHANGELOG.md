@@ -4,6 +4,12 @@ tags: [knight-vs-archer, changelog]
 
 # Knight vs Archer changelog
 
+## 1.9.7 - 2026-12-23
+
+- Attack wind-ups now show the coming guard line: before a cut the weapon or fist is held right, left, up or down, then settles into the unchanged swing. The direction reads from the pose as well as the compass.
+- The defending AI takes one reaction beat inside the visible wind-up and keeps a raised guard until the swing resolves, so telegraphed cuts can be blocked.
+- Added AGENTS.md for contributors and ignored transient logs and bytecode.
+
 ## 1.9.6 - 2026-12-14
 
 - Blocked entry into the round corner towers in Castle Courtyard and Ashen Ruins.

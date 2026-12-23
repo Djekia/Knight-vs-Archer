@@ -104,6 +104,16 @@ namespace KnightVsArcher
         public static Technique Cut(Line line)=>line switch {
             Line.Up=>Technique.Vertical,Line.Right=>Technique.Reverse,Line.Down=>Technique.Rising,_=>Technique.Horizontal
         };
+        // Wind-up telegraph: before the active swing the weapon is held toward the
+        // guard line (right, left, up or down) so the defender can read the cut.
+        public readonly struct Cue
+        {
+            public readonly float Angle,Height;
+            public Cue(float angle,float height){Angle=angle;Height=height;}
+        }
+        public static Cue Windup(Line line)=>line switch {
+            Line.Up=>new Cue(0,2.50f),Line.Down=>new Cue(0,.38f),Line.Left=>new Cue(-95,1.50f),_=>new Cue(95,1.50f),
+        };
         public static readonly Strike[] Moves={
             new("Horizontal slash",30,14,.25f,.19f,.32f,1.79f,-86,81,1.40f,1.34f),
             new("Vertical slash",40,16,.32f,.18f,.37f,1.79f,-8,7,2.42f,.55f),

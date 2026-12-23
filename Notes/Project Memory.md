@@ -6,6 +6,10 @@ tags: [knight-vs-archer, project-memory]
 
 [[CHANGELOG|Changelog]]
 
+## Attack telegraph (1.9.7)
+
+`DuelRules.Windup(Line)` returns the held cue angle and height for each guard line (right, left, up, down). `Fighter.CuePose` turns it into hand and tip targets and settles into the true swing start during the last quarter of the wind-up. `BladePose` (Knight, Archer, Crossbowman), `PollaxePose.Sample`, `Boxing.Hand` and `FighterModel.Carry` (single-edged fighters) all use it while `AttackTime < Wind`; active frames `[Wind, Wind + Active]` and the `Sweep` hit path are unchanged, and the pose is continuous at `Wind`. `Fighter.Swings` increments in `BeginStrike` (not on feints). `DuelBrain.Choose` schedules one `readAt` reaction beat inside each wind-up (`Reaction[scale] * .55...95`) so the defender can raise a matching guard, and `Hold` keeps that guard until the swing resolves. `DuelSmoke.Telegraph` and `TelegraphGuard` cover the cue directions, the hand-off at `Wind`, and the AI's wind-up guard rate.
+
 ## Castle and clothing (1.9.6)
 
 DuelArena.Tower creates convex masonry colliders. Wall meshes are batched per wall so the local lights remain stable in forward rendering. The smoke suite checks 24 tower approaches and the point lights. Use -kva-gallery -kva-portraits -kva-lamps for close-ups and a camera distance sweep.

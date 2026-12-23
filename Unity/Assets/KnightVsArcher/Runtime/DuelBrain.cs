@@ -6,15 +6,32 @@ namespace KnightVsArcher
     public sealed class DuelBrain
     {
         private float reconsider, flankUntil, guardUntil, drawsSince, strength;
+        private int seenSwing;
+        private float readAt=float.PositiveInfinity;
         private float flank=1;
         private Vector3 noise;
         private Intent last;
+        // Keep a raised guard until the incoming swing resolves instead of dropping it mid-cut.
+        private static float Hold(DuelGame g,Fighter e,float fallback)
+        {
+            if(!(e.Attack is Technique move)||e.AttackSpent)return g.Clock+fallback;
+            float left=DuelRules.Move(e.Side,move).Duration-e.AttackTime+.07f;
+            return g.Clock+Mathf.Clamp(left,fallback,.78f);
+        }
         public Intent Choose(DuelGame game,Fighter u,Fighter e,bool stationary)
         {
             var scale=(int)game.Rules.difficulty;
-            if(game.Clock<reconsider){
+            // The raised weapon shows the coming line during the wind-up. Give the
+            // defender one reaction beat inside that window instead of its next turn.
+            if(e.Attack is Technique winding&&!e.AttackSpent&&e.AttackTime<DuelRules.Move(e.Side,winding).Wind&&seenSwing!=e.Swings){
+                seenSwing=e.Swings;
+                readAt=game.Clock+DuelRules.Reaction[scale]*Random.Range(.55f,.95f);
+            }
+            bool due=game.Clock>=readAt;
+            if(game.Clock<reconsider&&!due){
                 var cached=last;cached.Strike=null;cached.Dodge=false;cached.Swap=false;cached.Release=false;return cached;
             }
+            readAt=float.PositiveInfinity;
             reconsider=game.Clock+DuelRules.Reaction[scale]*Random.Range(.74f,1.29f);
             if(game.Clock>flankUntil){flankUntil=game.Clock+Random.Range(1.4f,3.7f);flank=Random.value<.52f?-flank:flank;}
             Vector3 delta=DuelRules.Flat(e.Position-u.Position), line=delta.normalized,lateral=Vector3.Cross(Vector3.up,line)*flank;
@@ -27,7 +44,8 @@ namespace KnightVsArcher
                 bool close=distance<1.14f;
                 intent.Move=line*(low&&distance<2?-1:close?.15f:1)+lateral*(close?.25f:.12f);
                 intent.Sprint=!low&&distance>1.6f&&distance<13&&u.Energy>31;
-                intent.Guard=aware&&threatening&&distance<2.2f&&u.Energy>16;
+                if(aware&&threatening&&distance<2.2f&&u.Energy>16)guardUntil=Hold(game,e,.29f);
+                intent.Guard=game.Clock<guardUntil&&distance<2.2f&&u.Energy>16;
                 if(!intent.Guard&&angle<30&&!u.Attack.HasValue&&!low){
                     if(close)intent.Strike=u.Riposte>0?Technique.Counter:e.Guard?Technique.Bash:
                         u.Momentum>=2?Technique.Rising:u.Momentum==1?Technique.Reverse:Technique.Quick;
@@ -68,7 +86,7 @@ namespace KnightVsArcher
             float threat=DuelRules.Move(e.Side,Technique.Horizontal).Reach;
             var prediction=aware?g.ProjectileThreat(u):Vector2.zero;
             if(prediction.x>0&&prediction.y>.66f&&u.Energy>9&&u.Shield>0)guardUntil=g.Clock+.14f+prediction.x;
-            if(aware&&danger&&range<threat+.42f&&u.Shield>0&&u.Energy>10)guardUntil=g.Clock+.29f;
+            if(aware&&danger&&range<threat+.42f&&u.Shield>0&&u.Energy>10)guardUntil=Hold(g,e,.29f);
             if(prediction.x>.125f&&(u.Shield<=0||prediction.y<.66f)&&u.Energy>24){
                 i.Dodge=true;i.Move=side;u.TacticalState="Evade arrow";return;
             }
@@ -105,7 +123,7 @@ namespace KnightVsArcher
             if(shot.x>.105f&&u.Energy>24&&!u.Attack.HasValue){
                 i.Dodge=true;i.Move=side*.93f+line*.30f;u.TacticalState="Slip the shot";return;
             }
-            if(aware&&danger&&range<reach+.18f&&u.Energy>13)guardUntil=g.Clock+.29f;
+            if(aware&&danger&&range<reach+.18f&&u.Energy>13)guardUntil=Hold(g,e,.29f);
             if(g.Clock<guardUntil&&u.Energy>12&&u.Riposte<=0){
                 i.Guard=true;i.Move=-line*.33f+side*.36f;u.TacticalState="Cross-shaft guard";return;
             }

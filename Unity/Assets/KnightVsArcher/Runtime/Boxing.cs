@@ -34,11 +34,25 @@ namespace KnightVsArcher
             rest=Vector3.Lerp(rest,guard,f.GuardBlend);
             if(f.Attack is not Technique move)return rest;
             var a=DuelRules.Move(Side.Elmin,move);
-            float prep=Mathf.SmoothStep(0,1,time/a.Wind);
             float t=Mathf.Clamp01((time-a.Wind)/a.Active);
             float recover=Mathf.SmoothStep(0,1,(time-a.Wind-a.Active)/a.Recovery);
             if(move!=Technique.Bash && side!=Lead(move))
-                return Vector3.Lerp(rest,new Vector3(.17f*side,1.69f,.32f),prep*(1-recover));
+                return Vector3.Lerp(rest,new Vector3(.17f*side,1.69f,.32f),Mathf.SmoothStep(0,1,time/a.Wind)*(1-recover));
+            if(time<a.Wind){
+                // Wind the striking fist toward the guard line, then settle into the punch start.
+                Line line=DuelRules.Direction(move);
+                var cue=DuelRules.Windup(line);
+                float cueReach=line switch {Line.Up=>.36f,Line.Down=>.62f,_=>.74f};
+                float cueHeight=line switch {Line.Up=>2.04f,Line.Down=>.90f,_=>1.44f};
+                Vector3 hold=DuelRules.Axis(cue.Angle)*cueReach+Vector3.up*cueHeight;
+                if(move==Technique.Bash)hold.x=side*.145f;
+                Vector3 start=DuelRules.Axis(a.StartAngle)*(a.Poke?.45f:.52f)+Vector3.up*a.StartY;
+                if(move==Technique.Bash)start.x=side*.145f;
+                float settle=Mathf.SmoothStep(0,1,(time-a.Wind*.74f)/(a.Wind*.26f));
+                float rise=Mathf.SmoothStep(0,1,time/(a.Wind*.42f));
+                return Vector3.Lerp(rest,Vector3.Lerp(hold,start,settle),rise);
+            }
+            float prep=Mathf.SmoothStep(0,1,time/a.Wind);
             float angle=Mathf.Lerp(a.StartAngle,a.EndAngle,Mathf.SmoothStep(0,1,t));
             float reach=Mathf.Lerp(a.Poke?.45f:.52f,a.Reach,Mathf.Sin(t*Mathf.PI*.88f));
             var target=DuelRules.Axis(angle)*reach+Vector3.up*Mathf.Lerp(a.StartY,a.EndY,t);

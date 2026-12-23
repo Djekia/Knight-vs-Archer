@@ -18,6 +18,8 @@ namespace KnightVsArcher
         public Technique? Attack;
         public float AttackTime, AttackYaw;
         public bool AttackSpent,Feinting;
+        // Increments on every real swing (not feints) so the defender AI can react once per wind-up.
+        public int Swings {get;private set;}
         public bool Braced {get;private set;}
         public Line GuardLine;
         // Blend poses in simulation time, so a direction change during a held
@@ -323,7 +325,7 @@ namespace KnightVsArcher
             if(technique==Technique.Heavy&&DuelRules.Ranged(Side))technique=Technique.Diagonal;
             if(!Spend(DuelRules.Move(Side,technique).Cost))return;
             if(technique!=Technique.Running)Sprint=false;
-            Braced=false;Feinting=false;Attack=technique;AttackTime=0;startYaw=AttackYaw=Yaw;AttackSpent=false;Guard=false;Riposte=0;
+            Braced=false;Feinting=false;Attack=technique;AttackTime=0;startYaw=AttackYaw=Yaw;AttackSpent=false;Guard=false;Riposte=0;Swings++;
             if(technique==Technique.Running)Nudge(Facing,2.4f);
         }
 
@@ -339,6 +341,30 @@ namespace KnightVsArcher
             yaw=Yaw+Mathf.Lerp(-32,0,GuardBlend);
         }
 
+        // Wind-up telegraph: hold the weapon toward the guard line the cut will use
+        // (right, left, up or down), then settle into the unchanged start of the active
+        // sweep so reach, timing and hit direction stay exact.
+        internal void CuePose(Technique technique,float time,out Vector3 hand,out Vector3 tip,float settleFrom=.74f)
+        {
+            Strike a=DuelRules.Move(Side,technique);
+            Line line=DuelRules.Direction(technique);
+            var cue=DuelRules.Windup(line);
+            Vector3 face=DuelRules.Axis(AttackYaw),right=Vector3.Cross(Vector3.up,face);
+            float ranged=DuelRules.Ranged(Side)?.79f:1;
+            float cap=line switch {Line.Up=>1.55f,Line.Down=>.98f,_=>1.62f};
+            float hold=line==Line.Down?.48f:technique==Technique.Bash?.47f:.62f;
+            Vector3 sweep=DuelRules.Axis(AttackYaw+cue.Angle);
+            Vector3 holdHand=Position+sweep*hold+right*(a.Poke?.08f:.10f)
+                +Vector3.up*Mathf.Clamp(Mathf.Lerp(1.10f,cue.Height,.59f),.74f,1.80f);
+            Vector3 holdTip=Position+sweep*Mathf.Min(a.Reach,cap)*.90f*ranged+Vector3.up*cue.Height;
+            Vector3 startSweep=DuelRules.Axis(AttackYaw+a.StartAngle);
+            Vector3 startHand=Position+startSweep*(technique==Technique.Bash?.47f:.64f)+right*(a.Poke?.08f:.10f)
+                +Vector3.up*Mathf.Clamp(Mathf.Lerp(1.10f,a.StartY,.59f),.74f,1.80f);
+            Vector3 startTip=Position+startSweep*(a.Poke?.83f:a.Reach)*ranged+Vector3.up*a.StartY;
+            float settle=Mathf.SmoothStep(0,1,(time-a.Wind*settleFrom)/(a.Wind*(1-settleFrom)));
+            hand=Vector3.Lerp(holdHand,startHand,settle);
+            tip=Vector3.Lerp(holdTip,startTip,settle);
+        }
         public void BladePose(float time,out Vector3 hand,out Vector3 tip)
         {
             if(Side==Side.Mercenary){
@@ -366,6 +392,13 @@ namespace KnightVsArcher
                 return;
             }
             Strike a=DuelRules.Move(Side,technique);
+            if(time<a.Wind){
+                CuePose(technique,time,out var hold,out var point);
+                float rise=Mathf.SmoothStep(0,1,time/(a.Wind*.42f));
+                hand=Vector3.Lerp(hand,hold,rise);
+                tip=Vector3.Lerp(tip,point,rise);
+                return;
+            }
             float phase=Mathf.Clamp01((time-a.Wind)/a.Active);
             float blend=Mathf.Min(Mathf.SmoothStep(0,1,time/a.Wind),1-Mathf.SmoothStep(0,1,(time-a.Wind-a.Active)/a.Recovery));
             float range=(a.Poke?Mathf.Lerp(.83f,a.Reach,Mathf.Sin(phase*Mathf.PI*.85f)):a.Reach)*(DuelRules.Ranged(Side)?.79f:1);

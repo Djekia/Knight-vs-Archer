@@ -243,8 +243,8 @@ namespace KnightVsArcher
                 Side.Archer=>"Hold attack to draw, then release to shoot.",
                 Side.Elmin=>"Alternate hands, then land an uppercut or haymaker for +12 damage and 10 stamina.",
                 Side.Crossbowman=>"Hold attack to span the crossbow, then release to shoot.",
-                Side.Mercenary or Side.Huscarl or Side.Swordsman=>"Flick to choose a cut. Match the red mark and guard to parry.",
-                _=>"Flick to choose a cut. Match the red mark for a stronger block.",
+                Side.Mercenary or Side.Huscarl or Side.Swordsman=>"Flick to choose a cut; the weapon leans toward it. Match the red mark and guard to parry.",
+                _=>"Flick to choose a cut; the weapon leans toward it. Match the red mark for a stronger block.",
             },6);
             else ToastUntil=0;
             Physics.SyncTransforms();

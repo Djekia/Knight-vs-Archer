@@ -527,14 +527,20 @@ namespace KnightVsArcher
             if(!(f.Attack is Technique move))return;
             Strike strike=DuelRules.Move(f.Side,move);
             float t=f.AttackTime;
-            float enter=Mathf.SmoothStep(0,1,t/strike.Wind);
+            bool windup=t<strike.Wind;
+            // Reach the held telegraph pose early, then settle into the true swing start.
+            float enter=Mathf.SmoothStep(0,1,t/(strike.Wind*(windup?.42f:1)));
             float exit=Mathf.SmoothStep(0,1,(t-strike.Wind-strike.Active)/strike.Recovery);
             float mix=enter*(1-exit);
-            f.BladePose(Mathf.Clamp(t,strike.Wind,strike.Wind+strike.Active),out var grip,out var tip);
+            Vector3 grip,tip;
+            if(windup)f.CuePose(move,t,out grip,out tip,strike.Poke?.55f:.74f);
+            else f.BladePose(t,out grip,out tip);
             Vector3 line=tip-grip;
             if(swordsman&&strike.Poke){
-                // Avoid a steep tip angle at the start of extension.
-                line=Vector3.Lerp(root.forward,line.normalized,Mathf.SmoothStep(0,1,(t-strike.Wind)/.07f));
+                // Avoid a steep tip angle at the start of extension; the wind-up cue
+                // stays low until the settle into the forward line at the swing start.
+                line=windup?Vector3.Lerp(line.normalized,root.forward,Mathf.SmoothStep(0,1,(t-strike.Wind*.55f)/(strike.Wind*.45f)))
+                    :Vector3.Lerp(root.forward,line.normalized,Mathf.SmoothStep(0,1,(t-strike.Wind)/.07f));
             }
             f.BladePose(strike.Wind,out _,out var start);
             f.BladePose(strike.Wind+strike.Active,out _,out var end);

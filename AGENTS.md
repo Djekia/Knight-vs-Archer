@@ -61,7 +61,7 @@ display modes and measure FPS caps.
   Elmin -> `Boxing`; Mercenary -> `PollaxePose`; single-edged (Axeman, Swordsman, Huscarl, Lion) ->
   `Carry` + `BipedSkin.PoseFalchion`; everyone else (Knight, Archer, Crossbowman) -> `BladePose`.
 - `DuelInterface.cs` - all IMGUI: menu, HUD, compass, settings, field guide, results.
-- `DuelSmoke.cs` (runtime) - the 470-check suite and `-kva-balance`; runs in the player via
+- `DuelSmoke.cs` (runtime) - the smoke suite (~490 checks) and `-kva-balance`; runs in the player via
   `-kva-smoke` or in the editor via `Editor/SmokeTest.cs`.
 - `Editor/WindowsBuild.cs` - `Prepare()` (materials, import settings, validation) and `Build()`.
 - `Model Preview/` - Blender sources and Python generators; FBXs export into
@@ -76,9 +76,13 @@ display modes and measure FPS caps.
   `DuelBrain.Choose` routing, `DuelInterface` (menu list, `FighterColor`, weapon/resource labels,
   results history), `FighterModel`/`BipedSkin`, `DuelSmoke`, `DuelGallery`, `WindowsBuild`.
 - `BladePose` for times in `[Wind, Wind + Active]` is the gameplay hit sweep used by `DuelGame.Sweep`.
-  The wind-up (`time < Wind`) is visual only; keep the pose continuous at `Wind`.
-- Melee damage/guard direction comes from `DuelRules.Direction(technique)`; the HUD compass and AI
-  guard line use the same mapping. Keep the wind-up telegraph aligned with it.
+  The wind-up (`time < Wind`) is visual only: `Fighter.CuePose` holds the weapon toward
+  `DuelRules.Direction(technique)` using `DuelRules.Windup(line)` and settles into the start pose at `Wind`.
+  Mirror any change in `PollaxePose.Sample`, `Boxing.Hand` and `FighterModel.Carry`, and keep the pose
+  continuous at `Wind`.
+- Melee damage/guard direction comes from `DuelRules.Direction(technique)`; the HUD compass, the wind-up
+  cue and the AI guard line use the same mapping. `DuelBrain` gets one reaction beat per wind-up
+  (`Fighter.Swings`, `readAt`) and holds a raised guard through the swing (`Hold`).
 - `DuelSettings` saves to PlayerPrefs key `KVA-settings-v1`; add migrations in `FromSaved` and
   keep `RestoreDefaults` overwriting in place (the armory holds the reference).
 - `DuelGame` samples input edges in `Update` and consumes them in `FixedUpdate` (100 Hz, `Step=.01`).

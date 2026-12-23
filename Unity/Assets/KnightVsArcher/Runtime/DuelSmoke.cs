@@ -67,19 +67,21 @@ namespace KnightVsArcher
         {
             Transform item=f.Model.DisplayWeapon;
             var previous=Quaternion.identity;
-            float maxTurn=0,maxBend=0,maxSlip=0,maxGap=0;
+            float maxTurn=0,maxBend=0,maxSlip=0,maxGap=0,turnAt=0;
             string label="";
             bool sampled=false;
             void Begin(string name){
                 label=name;
-                maxTurn=maxBend=maxSlip=maxGap=0;
+                maxTurn=maxBend=maxSlip=maxGap=turnAt=0;
                 sampled=false;
             }
             void Sample(float clock){
                 f.Model.Pose(f,false,clock);
                 var frame=f.Model.WristFrame;
-                if(sampled)
-                    maxTurn=Mathf.Max(maxTurn,Quaternion.Angle(previous,frame));
+                if(sampled){
+                    float turn=Quaternion.Angle(previous,frame);
+                    if(turn>maxTurn){maxTurn=turn;turnAt=clock;}
+                }
                 previous=frame;sampled=true;
                 float delta=Vector3.Angle(frame*Vector3.forward,f.Model.ForearmAxis);
                 maxBend=Mathf.Max(maxBend,delta);
@@ -88,7 +90,7 @@ namespace KnightVsArcher
             }
             bool End(bool locomotion=false){
                 bool stable=sampled&&maxTurn<(locomotion?6f:45f)&&maxBend<(locomotion?26f:42.5f);
-                return Check(stable&&maxGap<.001f&&maxSlip<.15f,$"Wrist {label} peak turn {maxTurn:F1} bend {maxBend:F1} slip {maxSlip:F1} gap {maxGap:F5}");
+                return Check(stable&&maxGap<.001f&&maxSlip<.15f,$"Wrist {label} peak turn {maxTurn:F1} at {turnAt:F2} bend {maxBend:F1} slip {maxSlip:F1} gap {maxGap:F5}");
             }
             foreach(Technique move in System.Enum.GetValues(typeof(Technique))){
                 Begin(move.ToString());
@@ -192,6 +194,116 @@ namespace KnightVsArcher
             return true;
         }
 
+        private static bool Telegraph(DuelGame g)
+        {
+            // The wind-up holds the weapon toward the guard line, then hands off to the
+            // unchanged start of the active swing.
+            g.Settings.opponent=OpponentChoice.Default;
+            float[] worst={1,1,1,1};
+            string[] source={"","","",""};
+            void Note(Line line,float score,string who){
+                if(score>=worst[(int)line])return;
+                worst[(int)line]=score;source[(int)line]=who;
+            }
+            foreach(var side in new[]{Side.Knight,Side.Swordsman,Side.Huscarl,Side.Lion,Side.Axeman,Side.Mercenary}){
+                g.StartDuel(side,true);
+                var f=g.Controlled;
+                foreach(Line line in System.Enum.GetValues(typeof(Line))){
+                    Technique move=DuelRules.Cut(line);
+                    var strike=DuelRules.Move(side,move);
+                    f.Attack=move;f.AttackYaw=f.Yaw;f.AttackTime=strike.Wind*.58f;
+                    f.Model.Pose(f,false,0);
+                    Vector3 aim=f.Model.DisplayWeapon.forward;
+                    float right=Vector3.Dot(aim,f.transform.right),up=Vector3.Dot(aim,Vector3.up);
+                    f.Attack=null;f.AttackTime=0;
+                    float score=line switch {Line.Left=>-right,Line.Right=>right,Line.Up=>up,_=>-up};
+                    Debug.Log($"KVA telegraph {side} {line}: right {right:F2} up {up:F2}");
+                    Note(line,score,side+" "+move);
+                }
+                foreach(var pair in new[]{(Technique.Heavy,Line.Up),(Technique.Thrust,Line.Down)}){
+                    var strike=DuelRules.Move(side,pair.Item1);
+                    f.Attack=pair.Item1;f.AttackYaw=f.Yaw;f.AttackTime=strike.Wind*.58f;
+                    f.Model.Pose(f,false,0);
+                    float up=Vector3.Dot(f.Model.DisplayWeapon.forward,Vector3.up);
+                    f.Attack=null;f.AttackTime=0;
+                    Debug.Log($"KVA telegraph {side} {pair.Item1}: up {up:F2}");
+                    Note(pair.Item2,pair.Item2==Line.Up?up:-up,side+" "+pair.Item1);
+                }
+                foreach(Technique move in new[]{Technique.Horizontal,Technique.Heavy,Technique.Thrust}){
+                    var strike=DuelRules.Move(side,move);
+                    f.Attack=move;f.AttackYaw=f.Yaw;f.AttackTime=strike.Wind-.002f;
+                    f.Model.Pose(f,false,0);
+                    Vector3 beforeAim=f.Model.DisplayWeapon.forward,beforePos=f.Model.DisplayWeapon.position;
+                    f.AttackTime=strike.Wind;
+                    f.Model.Pose(f,false,0);
+                    float turn=Vector3.Angle(beforeAim,f.Model.DisplayWeapon.forward);
+                    float gap=Vector3.Distance(beforePos,f.Model.DisplayWeapon.position);
+                    f.Attack=null;f.AttackTime=0;
+                    if(!Check(turn<6f&&gap<.07f,$"{side} {move} wind-up hands off to the swing start, turn {turn:F1} gap {gap:F3}"))return false;
+                }
+            }
+            g.StartDuel(Side.Elmin,true);
+            var fists=g.Controlled;
+            foreach(Line line in System.Enum.GetValues(typeof(Line))){
+                Technique move=DuelRules.Cut(line);
+                var strike=DuelRules.Move(Side.Elmin,move);
+                fists.Attack=move;fists.AttackYaw=fists.Yaw;
+                Vector3 local=Boxing.Hand(fists,Boxing.Lead(move),strike.Wind*.58f,0);
+                fists.Attack=null;fists.AttackTime=0;
+                float score=line switch {Line.Left=>-local.x,Line.Right=>local.x,Line.Up=>local.y-1.5f,_=>1.25f-local.y};
+                Debug.Log($"KVA telegraph Elmin {line}: fist ({local.x:F2}, {local.y:F2}, {local.z:F2})");
+                Note(line,score,"Elmin "+move);
+            }
+            for(int i=0;i<4;i++)
+                if(!Check(worst[i]>=.25f,$"Wind-up telegraph {(Line)i} weakest {worst[i]:F2} ({source[i]})"))return false;
+            g.Settings.opponent=OpponentChoice.Default;
+            return true;
+        }
+        private static bool TelegraphGuard(DuelGame g)
+        {
+            // The defender AI takes one reaction beat inside the visible wind-up, so a
+            // telegraphed cut can be answered with a matching guard.
+            g.Settings.difficulty=Difficulty.Normal;
+            g.Settings.opponent=OpponentChoice.Axeman;
+            Random.InitState(9182);
+            int raised=0,answered=0,trials=0;
+            foreach(Technique move in new[]{Technique.Heavy,Technique.Horizontal,Technique.Vertical}){
+                Line line=DuelRules.Direction(move);
+                float wind=DuelRules.Move(Side.Knight,move).Wind;
+                int moveRaised=0;
+                for(int trial=0;trial<24;trial++){
+                    g.StartDuel(Side.Knight,true);
+                    var k=g.Left;var ax=g.Right;
+                    k.Body.position=k.transform.position=new Vector3(0,.016f,-.8f);
+                    ax.Body.position=ax.transform.position=new Vector3(0,.016f,.8f);
+                    ax.Yaw=180;ax.transform.rotation=Quaternion.Euler(0,180,0);
+                    // Start the defender on a wrong line so only a successful read matches.
+                    Line wrong=line==Line.Left?Line.Right:Line.Left;
+                    ax.GuardLine=wrong;
+                    Physics.SyncTransforms();
+                    var brain=new DuelBrain();
+                    g.TestLeft=new Intent{Yaw=0};g.TestRight=new Intent{Yaw=180,GuardLine=wrong};
+                    brain.Choose(g,ax,k,false);
+                    g.TestLeft=new Intent{Yaw=0,Strike=move};
+                    g.StepRound(.01f);
+                    g.TestLeft=new Intent{Yaw=0};
+                    bool read=false;
+                    for(int tick=0;tick<120&&k.Attack.HasValue;tick++){
+                        var plan=brain.Choose(g,ax,k,false);
+                        if(plan.Guard&&plan.GuardLine==line&&k.AttackTime<wind)read=true;
+                        g.TestRight=new Intent{Yaw=plan.Yaw,Guard=plan.Guard,GuardLine=plan.GuardLine,Move=plan.Move};
+                        g.StepRound(.01f);
+                    }
+                    trials++;
+                    if(read){raised++;moveRaised++;}
+                    if(read&&k.Stats.Hits==0&&ax.Health==ax.MaxHealth&&ax.Shield<ax.MaxShield)answered++;
+                }
+                Debug.Log($"KVA telegraph guard {move}: raised {moveRaised}/24");
+            }
+            g.Settings.opponent=OpponentChoice.Default;
+            return Check(raised>=trials/3&&answered>=trials/4,
+                $"Telegraph read: matching guard raised during wind-up {raised}/{trials}, shield answered {answered}/{trials}");
+        }
         private IEnumerator Start()
         {
             var g=GetComponent<DuelGame>();
@@ -246,6 +358,8 @@ namespace KnightVsArcher
             if(System.Array.Exists(System.Environment.GetCommandLineArgs(),a=>a=="-kva-wrist")){
                 Finish(true);yield break;
             }
+            if(!Telegraph(g))yield break;
+            if(!TelegraphGuard(g))yield break;
             if(!Check(g.Audio.SongsLoaded,"Both full-length musical recordings loaded"))yield break;
             if(!Check(g.Audio.RecordedImpactsLoaded&&g.Audio.PollaxeLeadIn>.20f&&g.Audio.PollaxeLeadIn<.45f,
                 "Both recordings are present, with the pollaxe lead-in trimmed at playback"))yield break;

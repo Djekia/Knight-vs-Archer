@@ -36,7 +36,7 @@ Open **Settings → Graphics** from the main menu or pause screen. Click **Displ
 
 ## Starting a duel
 
-Select one of the eight fighters, then click the battleground or opponent to cycle through available choices. **Begin duel** starts the selected match. **Training** uses the selected fighter. **Watch AI battle** follows the Knight against the configured spectator rival.
+Select one of the nine fighters, then click the battleground or opponent to cycle through available choices. **Begin duel** starts the selected match. **Training** uses the selected fighter. **Watch AI battle** follows the Knight against the configured spectator rival.
 
 ## Gauntlet and training
 
@@ -46,7 +46,7 @@ In **Training**, pause to enable a moving target or sparring AI. Throughout the 
 
 ## Directional combat
 
-Flick the mouse while locked on or use the arrow keys in either camera control mode. Gold marks your selected direction. Left and right sweep from opposite sides, up cuts overhead and down rises from below. A red outer mark shows an incoming attack. Match its position and hold guard. The inner mark turns green while guarding. Sword and pollaxe parries require a match. A misplaced shield can still physically block but costs more durability and stamina and gives no counter.
+Flick the mouse while locked on or use the arrow keys in either camera control mode. Gold marks your selected direction. Left and right sweep from opposite sides, up cuts overhead and down rises from below. A red outer mark shows an incoming attack. The attacker's weapon also leans toward the coming line during the wind-up — right, left, up or down — before the cut starts, so the direction can be read from the pose. The defending AI watches for that wind-up and raises its guard in time to answer a telegraphed cut. Match the red mark's position and hold guard. The inner mark turns green while guarding. Sword and pollaxe parries require a match. A misplaced shield can still physically block but costs more durability and stamina and gives no counter.
 
 Raise a matching guard within 180 ms of melee contact to reduce the stamina cost and stagger the attacker. Press the normal attack during the riposte prompt, even while holding guard. Press an attack during the last 160 ms of recovery to queue one follow-up.
 
@@ -72,7 +72,7 @@ Rest between exchanges to recover stamina. Standing still recovers 22 points per
 
 In Spectator mode, **C** toggles free flight and cinematic view. **E** climbs and **Z** descends. In Training, pause to switch fighters or enable sparring. Settings and keyboard or mouse bindings are stored locally.
 
-Choose **Mercenary** to use the two-handed pollaxe. **Left click** sweeps, **1** chops overhead, **3** thrusts with the spike, **F** strikes with the butt at close range, and **right mouse** parries melee attacks. Use **Settings → Battle → Opponent** to choose any of the other five fighters as your rival, including in Spectator mode.
+Choose **Mercenary** to use the two-handed pollaxe. **Left click** sweeps, **1** chops overhead, **3** thrusts with the spike, **F** strikes with the butt at close range, and **right mouse** parries melee attacks. Use **Settings → Battle → Opponent** to choose any of the other eight fighters as your rival, including in Spectator mode.
 
 The **Axeman** carries a bearded axe and a round shield. It fights like the Knight with shorter reach, a lighter shield, slightly better armor against blades and its own move set. The **Swordsman** has no shield: it is the fastest fighter, parries with the falchion, and uses **F** for a pommel strike. The **Crossbowman** spans the crossbow slowly, then fires a flat, armour-piercing bolt that does not ricochet; **Q** switches to the short sword. Bolts are counted separately from arrows in Settings → Battle.
 
@@ -115,7 +115,7 @@ The checks run on the project's compiled scripts inside the editor, so no player
 & 'C:\Program Files\Unity\Hub\Editor\6000.6.8f1\Editor\Unity.exe' -batchmode -nographics -projectPath . -executeMethod KnightVsArcher.SmokeTest.Run -logFile "$env:TEMP\kva-editor-smoke.log"
 ```
 
-The test covers all eight fighters (including the Archer's generated skinned rig), pollaxe active frames and parries, selectable opponents, jumping, bow draw and release, the Axeman's shield block, the Swordsman's parry, the crossbow's span and bolt damage, AI combat, results, and replay. It reports pass or failure to the log, ends in `KVA native smoke: PASS`, and exits with code 0, or 3 when a check fails or the run stalls.
+The test covers all nine fighters (including the Archer's generated skinned rig), pollaxe active frames and parries, selectable opponents, jumping, bow draw and release, the Axeman's shield block, the Swordsman's parry, the crossbow's span and bolt damage, the wind-up telegraph poses and the AI's wind-up guard read, AI combat, results, and replay. It reports pass or failure to the log, ends in `KVA native smoke: PASS`, and exits with code 0, or 3 when a check fails or the run stalls.
 
 To check a finished build instead, run its player with the same checks. The newest `Windows-*` folder is the current build:
 

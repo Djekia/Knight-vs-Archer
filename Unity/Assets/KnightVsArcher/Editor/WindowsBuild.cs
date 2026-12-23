@@ -14,7 +14,7 @@ namespace KnightVsArcher
         const string scenePath=root+"/Scenes/Duel.unity";
         // The one place a release version is typed. It names the build folder and
         // reaches the game through Player Settings.
-        const string version="1.9.6";
+        const string version="1.9.7";
 
         [MenuItem("Knight vs Archer/Prepare main scene")]
         public static void Prepare()

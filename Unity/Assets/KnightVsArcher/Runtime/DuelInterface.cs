@@ -459,8 +459,8 @@ namespace KnightVsArcher
                 $"Hold {Key(Button.Walk)} to walk, {Key(Button.Sprint)} to sprint. Use {Key(Button.Target)} to lock onto your rival in melee.",
                 $"Tap {Key(Button.Dodge)} to dodge, or combine it with sprint to roll. Gold-marked chests restore up to 28 stamina.");
             Entry(170,"DIRECTION AND TIMING",
-                $"Flick while locked or use direction keys. {Key(Button.Attack)} strikes. Match red with gold and hold {Key(Button.Guard)} to defend.",
-                $"Press {Key(Button.CancelDraw)} early to feint. Guard just before contact for a counter. Press attack when prompted.");
+                $"Flick while locked or use direction keys. {Key(Button.Attack)} strikes; the weapon leans toward the coming cut.",
+                $"Match red with gold and hold {Key(Button.Guard)} to guard. {Key(Button.CancelDraw)} feints; guard just before contact to counter.");
             if(S.role==Side.Elmin)Entry(261,"ELMIN   /   MOMENTUM",
                 $"Land a jab ({Key(Button.Quick)}) and a cross ({Key(Button.Thrust)}), then use down + attack or {Key(Button.Heavy)} for +12 damage and 10 stamina.",
                 $"Taking a hit or waiting 1.85s breaks the chain. {Key(Button.Diagonal)} drains stamina. {Key(Button.Bash)} pushes back and pressures shields.");

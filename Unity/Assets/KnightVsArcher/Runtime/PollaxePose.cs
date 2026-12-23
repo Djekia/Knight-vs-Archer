@@ -32,15 +32,24 @@ namespace KnightVsArcher
             if(!(f.Attack is Technique style))return new PollaxePose(idle,idleAxis,idleRoll);
             Strike attack=DuelRules.Move(f.Side,style);
             float phase=Mathf.Clamp01((time-attack.Wind)/attack.Active);
-            float blend=Mathf.Min(Mathf.SmoothStep(0,1,time/attack.Wind),
-                                 1-Mathf.SmoothStep(0,1,(time-attack.Wind-attack.Active)/attack.Recovery));
+            bool windup=time<attack.Wind;
+            Line line=DuelRules.Direction(style);
+            var cue=DuelRules.Windup(line);
+            // Hold the pollaxe toward the guard line first, then settle into the swing start.
+            float settle=windup?Mathf.SmoothStep(0,1,(time-attack.Wind*.74f)/(attack.Wind*.26f)):1;
+            float blend=windup?Mathf.SmoothStep(0,1,time/(attack.Wind*.42f))
+                :1-Mathf.SmoothStep(0,1,(time-attack.Wind-attack.Active)/attack.Recovery);
             float sweepPhase=attack.Poke?phase:Mathf.SmoothStep(0,1,phase);
-            Vector3 sweep=DuelRules.Axis(f.AttackYaw+Mathf.Lerp(attack.StartAngle,attack.EndAngle,sweepPhase));
-            float height=Mathf.Lerp(attack.StartY,attack.EndY,sweepPhase);
-            float reach=attack.Poke?Mathf.Lerp(.29f,.68f,Mathf.Sin(phase*Mathf.PI*.84f)):style==Technique.Running?.57f:.48f;
+            float angle=windup?Mathf.Lerp(cue.Angle,attack.StartAngle,settle):Mathf.Lerp(attack.StartAngle,attack.EndAngle,sweepPhase);
+            float height=windup?Mathf.Lerp(cue.Height,attack.StartY,settle):Mathf.Lerp(attack.StartY,attack.EndY,sweepPhase);
+            float activeReach=attack.Poke?.29f:style==Technique.Running?.57f:.48f;
+            float reach=windup?Mathf.Lerp(line==Line.Up?.46f:.50f,activeReach,settle)
+                :attack.Poke?Mathf.Lerp(.29f,.68f,Mathf.Sin(phase*Mathf.PI*.84f)):activeReach;
+            float tipReach=windup?Mathf.Lerp(line switch {Line.Up=>1.42f,Line.Down=>1.34f,_=>1.70f},attack.Reach,settle):attack.Reach;
+            Vector3 sweep=DuelRules.Axis(f.AttackYaw+angle);
             float heldHeight=Mathf.Clamp(1.04f+(height-1.19f)*.35f,.87f,1.45f);
             Vector3 hand=f.Position+right*(attack.Poke?.17f:.15f)+sweep*reach+Vector3.up*heldHeight;
-            Vector3 tip=f.Position+sweep*attack.Reach+Vector3.up*height;
+            Vector3 tip=f.Position+sweep*tipReach+Vector3.up*height;
             Vector3 axis=(tip-hand).normalized;
             if(style==Technique.Bash)axis=-axis;
             Vector3 animated=Vector3.Slerp(idleAxis,axis,blend);
