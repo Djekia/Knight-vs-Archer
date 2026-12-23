@@ -1,0 +1,31 @@
+19:09:21 | INFO: Data are loaded, start creating Blender stuff
+19:09:21 | INFO: Blender create Mesh node Elmin_Mehdiyev_Mesh
+19:09:22 | INFO: glTF import finished in 0.14s
+C:\Users\user\Desktop\Knight vs Archer\Model Preview\Elmin 3\sculpt.py:44: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  m=bpy.data.materials.new(name);m.use_nodes=True
+Elmin_Mehdiyev (1.1360883712768555, 0.4787326157093048, 1.8856850862503052) <Matrix 4x4 (1.0000, 0.0000, 0.0000, 0.0000)
+            (0.0000, 1.0000, 0.0000, 0.0000)
+            (0.0000, 0.0000, 1.0000, 0.0000)
+            (0.0000, 0.0000, 0.0000, 1.0000)> ['mat_skin', 'mat_eyes', 'mat_shorts', 'mat_slides', 'mat_shirt']
+Atlas (2048, 2048)
+atlas 204
+Info: Removed 1 slots
+Info: No new files have been packed
+INFO Draco is available, use library at C:\Program Files\Blender Foundation\Blender 5.2\5.2\scripts\addons_core\io_scene_gltf2\bf_intern_draco_bridge.dll
+INFO MeshOptimizer is available, use library at C:\Program Files\Blender Foundation\Blender 5.2\5.2\scripts\addons_core\io_scene_gltf2\bf_intern_meshopt_bridge.dll
+19:09:27 | INFO: Starting glTF 2.0 export
+19:09:27 | INFO: Extracting primitive: Elmin_Mehdiyev_Mesh
+19:09:27 | INFO: Primitives created: 10
+19:09:27 | INFO: Finished glTF 2.0 export in 0.2743492126464844 s
+C:\Users\user\Desktop\Knight vs Archer\Model Preview\Elmin 3\sculpt.py:189: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  floor.use_nodes=True
+00:18.157  render           | Saved: 'C:\Users\user\Desktop\Knight vs Archer\Model Preview\Elmin 3\Portrait.png'
+00:28.563  render           | Saved: 'C:\Users\user\Desktop\Knight vs Archer\Model Preview\Elmin 3\Full.png'
+
+
+FBX export starting... 'C:\\Users\\user\\Desktop\\Knight vs Archer\\Unity\\Assets\\KnightVsArcher\\Art\\Elmin/Elmin_Tee.fbx'
+export finished in 0.2517 sec.
+Info: Saved as "Elmin_Tee.blend"
+Blender 5.2.3 LTS (hash e13b728c6880 built 2026-10-22 01:37:16)
+
+Blender quit

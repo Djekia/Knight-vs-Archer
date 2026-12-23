@@ -11,7 +11,7 @@ namespace KnightVsArcher
         private readonly Transform root;
         private readonly Camera camera;
         private readonly DuelSettings rules;
-        private readonly Fighter knight, archer, mercenary;
+        private readonly Dictionary<Side,Fighter> cast=new();
         private readonly Light hearth;
         private readonly Material[] masonry;
         private readonly Material stone, timber, brass, oxblood, iron, flame;
@@ -39,9 +39,9 @@ namespace KnightVsArcher
             BuildRoom();
 
             var stage=new Vector3(1.5f,.021f,0);
-            knight=DisplayFighter("Gothic knight",Side.Knight,stage,162,settings);
-            mercenary=DisplayFighter("Mercenary",Side.Mercenary,stage,181,settings);
-            archer=DisplayFighter("Woodland archer",Side.Archer,stage,201,settings);
+            foreach(var entry in new (string,Side,float)[]{("Gothic knight",Side.Knight,162),("Mercenary",Side.Mercenary,181),("Woodland archer",Side.Archer,201),
+                ("Shield axeman",Side.Axeman,174),("Falchion swordsman",Side.Swordsman,189),("Crossbowman",Side.Crossbowman,197),("Elmin",Side.Elmin,190),("Lion Knight",Side.Lion,180),("Huscarl",Side.Huscarl,182)})
+                cast[entry.Item2]=DisplayFighter(entry.Item1,entry.Item2,stage,entry.Item3,settings);
             hearth=LightAt("Lantern throw",new Vector3(2.70f,1.48f,1.41f),Quaternion.identity,Hex(0xffa55f),1.15f,LightType.Point);
             hearth.range=3.8f;
             LightAt("Upper window",new Vector3(-1,2.6f,-3),Quaternion.Euler(33,32,0),Hex(0xc4d9ff),.57f,LightType.Directional).shadows=LightShadows.Soft;
@@ -70,19 +70,22 @@ namespace KnightVsArcher
             camera.transform.SetPositionAndRotation(new Vector3(1.5f-offset,1.22f,-4.34f),
                 Quaternion.LookRotation(new Vector3(0,-.13f,4.34f)));
         }
-        public void Tick(float time)
+        public void Tick(float time,bool study=false)
         {
             Frame();
             hearth.intensity=1.15f+Mathf.Sin(time*7.8f)*.11f+Mathf.Cos(time*16.7f)*.052f;
-            knight.GuardBlend=.18f+Mathf.Sin(time*1.3f)*.025f;
-            archer.AimBlend=.13f+Mathf.Sin(time*.81f)*.019f;
-            archer.Aim=(archer.Facing+Vector3.down*.45f).normalized;
-            Fighter hero=rules.role==Side.Archer?archer:rules.role==Side.Mercenary?mercenary:knight;
-            knight.gameObject.SetActive(hero==knight);
-            archer.gameObject.SetActive(hero==archer);
-            mercenary.gameObject.SetActive(hero==mercenary);
-            hero.Yaw=(hero==archer?187:hero==knight?178:191)+Mathf.Sin(time*.54f)*6;
+            Side role=rules.role==Side.Spectator?Side.Knight:rules.role;
+            Fighter hero=cast.TryGetValue(role,out Fighter chosen)?chosen:cast[Side.Knight];
+            foreach(var entry in cast)entry.Value.gameObject.SetActive(entry.Value==hero);
+            bool ranged=DuelRules.Ranged(role);
+            if(!study)hero.GuardBlend=hero.Guard?1:role==Side.Elmin||role==Side.Huscarl||role==Side.Swordsman||role==Side.Axeman?0:.18f+Mathf.Sin(time*1.3f)*.025f;
+            hero.Yaw=(ranged?187:role==Side.Knight?178:191)+Mathf.Sin(time*.54f)*6;
+            if(study)hero.AttackYaw=hero.Yaw;
             hero.transform.rotation=Quaternion.Euler(0,hero.Yaw,0);
+            if(ranged){
+                hero.AimBlend=.13f+Mathf.Sin(time*.81f)*.019f;
+                hero.Aim=(hero.Facing+Vector3.down*.45f).normalized;
+            }
             hero.Model.Pose(hero,false,time);
         }
 

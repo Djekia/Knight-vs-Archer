@@ -13,7 +13,6 @@ namespace KnightVsArcher
         public Venue Venue {get;}
         private readonly Dictionary<Material,List<CombineInstance>> batches=new();
         private readonly List<Transform> banners=new();
-        private readonly List<Light> braziers=new();
         private readonly List<Material> ownedMaterials=new();
         private readonly List<Mesh> ownedMeshes=new();
         private readonly List<Texture2D> textures=new();
@@ -55,7 +54,11 @@ namespace KnightVsArcher
             AddGround(rules);
             for(int side=0;side<4;side++){
                 ColliderBox("Arena boundary",Site(side,0,1.5f,Limit+.32f),new Vector3(Limit*2+.8f,3.1f,.66f),side*90);
-                if(Venue==Venue.CastleCourtyard||Venue==Venue.AshenRuins) Wall(side,Venue==Venue.AshenRuins);
+                if(Venue==Venue.CastleCourtyard||Venue==Venue.AshenRuins){
+                    Wall(side,Venue==Venue.AshenRuins);
+                    // Each wall only receives the local pair of point lights.
+                    FinishBatches();
+                }
                 else Fence(side,Venue==Venue.TournamentGrounds);
             }
             if(Venue==Venue.CastleCourtyard||Venue==Venue.AshenRuins)
@@ -67,6 +70,7 @@ namespace KnightVsArcher
             if(Venue==Venue.CastleCourtyard||Venue==Venue.TournamentGrounds)Lists();
             FlankCover();
             Encampment();
+            BardStand();
             FinishBatches();
             if(rules.weather==Weather.Rain||Venue==Venue.AshenRuins) Air(rules);
         }
@@ -233,6 +237,36 @@ namespace KnightVsArcher
             }
         }
 
+        internal CourtBard Bard {get;private set;}
+        private void BardStand()
+        {
+            // East wall, opposite the seeded camps. The platform meets the boundary.
+            var p=new Vector3(Limit-.89f,0,5.35f);
+            ColliderBox("Bard platform",p+new Vector3(.07f,.17f,0),new Vector3(1.66f,.36f,2.12f));
+            ColliderBox("Bard seat",p+new Vector3(.06f,.59f,0),new Vector3(.54f,.44f,.67f));
+            Put(cube,timber,p+new Vector3(.07f,.14f,0),new Vector3(1.64f,.30f,2.1f));
+            for(int i=-4;i<=4;i++)
+                Put(cube,timber,p+new Vector3(.07f,.31f,i*.234f),new Vector3(1.65f,.08f,.228f));
+            Put(cube,cloth,p+new Vector3(.02f,.358f,0),new Vector3(1.46f,.016f,1.38f));
+            foreach(int side in new[]{-1,1}){
+                Put(cube,trim,p+new Vector3(.02f,.368f,.62f*side),new Vector3(1.46f,.008f,.025f));
+                Put(cube,iron,p+new Vector3(-.76f,.145f,.89f*side),new Vector3(.035f,.29f,.105f));
+            }
+            // A hooded lantern keeps the player's view of the hands readable at dusk.
+            var lamp=p+new Vector3(-.54f,.58f,-.84f);
+            var glow=Own("Lantern glass",0xffcc71,.25f);
+            glow.EnableKeyword("_EMISSION");glow.SetColor("_EmissionColor",Hex(0xffad4d)*1.9f);
+            Put(cube,glow,lamp,new Vector3(.135f,.26f,.135f));
+            foreach(int i in new[]{-1,1}){
+                Put(cube,iron,lamp+Vector3.up*(.158f*i),new Vector3(.21f,.08f,.21f));
+                foreach(int j in new[]{-1,1})
+                    Put(cube,trim,lamp+new Vector3(.071f*i,0,.071f*j),new Vector3(.022f,.26f,.022f));
+            }
+            var light=Group("Stage light",Root,lamp+new Vector3(-.23f,.31f,.21f)).gameObject.AddComponent<Light>();
+            light.type=LightType.Point;light.renderMode=LightRenderMode.ForcePixel;light.range=3.6f;light.intensity=1.3f;light.color=Hex(0xffc488);
+            Bard=new CourtBard(Root,p+Vector3.up*.37f,ownedMaterials);
+        }
+
         private void Encampment()
         {
             var canvas=Own("Flax canvas",0xc7ad81,.08f);
@@ -344,10 +378,11 @@ namespace KnightVsArcher
                 Put(log,iron,p-Vector3.up*.44f,new Vector3(.082f,.81f,.082f),yaw,0,8);
                 Put(boulder,iron,p,new Vector3(.29f,.16f,.24f),yaw);
                 var ember=Own("Ember",0xff9935,.08f);
-                ember.EnableKeyword("_EMISSION");ember.SetColor("_EmissionColor",Hex(0xff7e2e)*2.7f);
+                ember.EnableKeyword("_EMISSION");ember.SetColor("_EmissionColor",Hex(0xff7e2e)*1.25f);
                 Put(sphere,ember,p+Vector3.up*.09f,new Vector3(.14f,.25f,.14f));
                 var fire=Group("Brazier light",Root,p+Vector3.up*.14f).gameObject.AddComponent<Light>();
-                fire.type=LightType.Point;fire.range=5.8f;fire.intensity=3.4f;fire.color=Hex(0xffa356);braziers.Add(fire);
+                fire.type=LightType.Point;fire.renderMode=LightRenderMode.ForcePixel;
+                fire.range=4.5f;fire.intensity=1.65f;fire.color=Hex(0xffa356);
             }
         }
         private void Gate(int side)
@@ -370,6 +405,11 @@ namespace KnightVsArcher
         private void Tower(float x,float z,bool ruined)
         {
             float h=ruined?Ran(3.1f,4.6f):8.67f, radius=2.58f;
+            // Enclose the staggered stone corners and give both actors a smooth sliding surface.
+            float outer=radius+.24f;
+            var hull=Group("Tower masonry",Root,new Vector3(x,0,z)).gameObject.AddComponent<MeshCollider>();
+            hull.sharedMesh=NewMesh(Lathe("Tower collision",new (float,float)[]{(outer,-.1f),(outer,h)},1,40));
+            hull.convex=true;
             Put(log,stones[4],new Vector3(x,h/2,z),new Vector3(radius,h,radius));
             for(float y=.25f;y<h;y+=.492f)for(int j=0;j<17;j++){
                 float a=(j+(Mathf.FloorToInt(y/.49f)%2)*.5f)*360/17;
@@ -507,7 +547,6 @@ namespace KnightVsArcher
             for(int i=0;i<banners.Count;i++){
                 Transform b=banners[i];Vector3 e=b.localEulerAngles;e.x=Mathf.Sin(time*1.75f+i)*4.2f;b.localEulerAngles=e;
             }
-            for(int i=0;i<braziers.Count;i++)braziers[i].intensity=3.1f+Mathf.Sin(time*11+i*8)*.79f+Mathf.Cos(time*17+i)*.39f;
         }
         public void Dispose()
         {

@@ -440,7 +440,13 @@ class MeshBuilder:
 
 def build_archer_body(mats, col):
     b = MeshBuilder("Archer_Body", mats)
+    for component in (underlayer, jerkin, tails, belt, masked_head, hood, mantle):
+        component(b)
+    hand_frames = limbs(b)
+    return b.finalize(col, auto_smooth_deg=38.0), hand_frames
 
+
+def underlayer(b):
     # --- 1. LEAN ATHLETIC UNDER-TUNIC & NECK ---
     b.add_loft([
         torso_ring(z, rx, ry, yo, n=20)
@@ -452,6 +458,8 @@ def build_archer_body(mats, col):
         ]
     ], "Mat_TunicCloth", True, True, True)
 
+
+def jerkin(b):
     # --- 2. TAILORED BOILED-LEATHER ARCHER JERKIN & CHEST GUARD ---
     b.add_loft([
         torso_ring(z, rx, ry, yo, n=26, ridge_fwd=rf, v_drop_fwd=vd)
@@ -532,6 +540,8 @@ def build_archer_body(mats, col):
         ])
     b.add_loft(qs_rings, "Mat_LeatherDark", True, False, False)
 
+
+def tails(b):
     # --- 3. SPLIT RANGER COAT-TAILS & LEATHER HIP FLAPS ---
     back_tail = []
     for j in range(10):
@@ -570,6 +580,8 @@ def build_archer_body(mats, col):
             pr = flap_rings[-1][ri]
             b.add_rivet(pr, (pr.x, pr.y, 0.0), radius=0.0036)
 
+
+def belt(b):
     # --- 4. RANGER UTILITY BELT, BUCKLE, WAX POUCH & HUNTING KNIFE ---
     b.add_loft([
         torso_ring(1.012, 0.148, 0.105, 0.001, n=24, ridge_fwd=0.008, v_drop_fwd=0.020),
@@ -627,6 +639,8 @@ def build_archer_body(mats, col):
         ring_in_frame(kn_o - kn_ax * 0.128, kn_u, kn_v, 0.009, 0.008, n=8),
     ], "Mat_Brass", True, True, True)
 
+
+def masked_head(b):
     # --- 5. SCULPTED HEAD + FACE-WRAP SCARF + POINTED RANGER HOOD & SHOULDER CAPELET ---
     b.add_loft([
         torso_ring(z, rx, ry, yo, n=22, ridge_fwd=rf)
@@ -683,6 +697,8 @@ def build_archer_body(mats, col):
         ]
     ], "Mat_MaskCloth", True, False, False)
 
+
+def hood(b):
     # Pointed Medieval Ranger Hood (Overhanging Brow + Rear Liripipe Tail)
     hood_rings = []
     # v2: higher peak + tighter front opening + longer tapering liripipe tail,
@@ -711,7 +727,10 @@ def build_archer_body(mats, col):
             pts.append(Vector((x, y, z)))
         hood_rings.append(pts)
     b.add_loft(hood_rings, "Mat_RangerGreen", closed_u=False, thickness=0.006)
+    return hood_rings
 
+
+def mantle(b):
     # Draped Hooded Shoulder Capelet + Brass Throat Clasp
     mantle_rings = []
     for j in range(6):
@@ -736,6 +755,8 @@ def build_archer_body(mats, col):
         b.add_rivet(p, (p.x, p.y, -0.30), radius=0.0042, height=0.0035, segs=6)
     b.add_rivet((0.0, -0.118, 1.462), (0, -1, 0.25), mat_name="Mat_Brass", radius=0.014, height=0.006, segs=8)
 
+
+def limbs(b, right_glove=None, build_legs=True):
     # --- 6. ASYMMETRIC ARMS (LEFT BOW ARM w/ LEATHER PAULDRON & BRACER / RIGHT DRAW ARM) ---
     hand_frames = {}
     for side in (-1, 1):
@@ -809,6 +830,10 @@ def build_archer_body(mats, col):
                 for (t, rx, ry) in [(0.56, 0.049, 0.046), (0.76, 0.044, 0.041), (0.94, 0.040, 0.037)]
             ], "Mat_LeatherDark", True, True, True)
 
+        if side < 0 and right_glove:
+            right_glove(b, wr, uo_l, uf_l, ua_l)
+            continue
+
         # v3 gloves: flattened palm (front-back depth tapers toward the fingers),
         # tapered separated fingers with real fingertips. The bow hand (side +1)
         # curls around the grip; the draw hand stays relaxed. v2 fingers hooked
@@ -852,6 +877,7 @@ def build_archer_body(mats, col):
         th_rings.append(ring_in_frame(cur_p, nrm_t, uf_l, 0.0055, 0.0048, n=8))
         b.add_loft(th_rings, "Mat_LeatherDark", True, True, True)
 
+    if not build_legs:return hand_frames
     # --- 7. LEGS: FITTED ARCHER HOSE, LEATHER KNEE PADS & FOLD-OVER RANGER BOOTS ---
     for side in (-1, 1):
         hip = Vector((side * 0.095,  0.005, 0.905))
@@ -928,8 +954,7 @@ def build_archer_body(mats, col):
             ])
         b.add_loft(boot_rings, "Mat_LeatherDark", True, True, True)
 
-    body_obj = b.finalize(col, auto_smooth_deg=38.0)
-    return body_obj, hand_frames
+    return hand_frames
 
 
 def build_longbow(mats, col, hand_frames, parent_obj):

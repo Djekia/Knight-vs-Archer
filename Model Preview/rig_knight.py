@@ -201,6 +201,142 @@ def cape_weights(p,c):
     idx=int(stage)
     return pair(f"Cape_{idx+1:02}",f"Cape_{idx+2:02}",stage-idx)
 
+def chest_badge(obj):
+    """Emboss a small version of the shield arms onto the curved breastplate."""
+    import bmesh
+    mesh = bmesh.new()
+    mesh.from_mesh(obj.data)
+    gold, red, edge = (obj.data.materials.find("Mat_"+name)
+                       for name in ("BrassGold","FabricCrimson","LeatherDark"))
+    if min(gold,red,edge)<0:
+        raise RuntimeError("Missing Gothic heraldry material")
+
+    # Coordinates in mm relative to the sternum. Use the unmodified plate
+    # for every layer so each relief height is measured from the same surface.
+    def point(x,z,height):
+        hit, surface, _, _ = obj.ray_cast((x*.001,-.45,1.321+z*.001),(0,1,0))
+        if not hit:
+            raise RuntimeError("Badge extends past the breastplate")
+        surface.y -= height*.001
+        return mesh.verts.new(surface)
+
+    def face(vertices,material):
+        f = mesh.faces.new(vertices)
+        f.material_index = material
+
+    def join(a,b,material):
+        for i in range(len(a)):
+            face((a[i-1],a[i],b[i],b[i-1]),material)
+
+    # A pointed heater shield with a shallow arched crown and a rolled rim.
+    side = [(0,60),(-14,58),(-29,53),(-48,49),(-47,31),(-46,13),
+            (-44,-4),(-40,-18),(-32,-32),(-22,-44),(-11,-54),(0,-62)]
+    outline = side+[(-x,z) for x,z in side[-2:0:-1]]
+    previous = None
+    for scale,height,material in [(1,-1,edge),(1,2,edge),(.97,3.4,gold),(.935,4.1,gold),
+                                  (.905,4,gold),(.88,2.6,gold),(.85,2.45,edge),
+                                  (.68,2.6,red),(.50,2.7,red),(.33,2.8,red),(.16,2.85,red)]:
+        ring = [point(x*scale,z*scale,height) for x,z in outline]
+        if previous:
+            join(previous,ring,material)
+        previous = ring
+    centre = point(0,0,2.9)
+    for i in range(len(ring)):
+        face((ring[i-1],ring[i],centre),red)
+
+    # Four flared arms with a central ridge to catch light as the torso turns.
+    for dx,dz,length in [(0,1,33),(-1,0,32),(0,-1,42),(1,0,32)]:
+        previous = None
+        for distance,width,rise in [(3,6,6.6),(12,6.4,6.6),(.68*length,8,6.5),
+                                     (length-2,11,6.2),(length,11.5,4.3)]:
+            row = [point(dx*distance-dz*w,9+dz*distance+dx*w,h)
+                   for w,h in [(-width,1.7),(-width,min(4.2,rise)),(0,rise),
+                               (width,min(4.2,rise)),(width,1.7)]]
+            if previous:
+                for i in range(4):
+                    face((previous[i],row[i],row[i+1],previous[i+1]),gold)
+            previous = row
+        face(tuple(reversed(row)),gold)
+
+    # A boss at the crossing and a pair of small studs in the upper corners.
+    for x,z,radius,base in [(0,9,8,5.3),(-33,36,2.4,2.2),(33,36,2.4,2.2)]:
+        previous = None
+        for scale,height in [(1,0),(.91,.28),(.64,.48),(.32,.60)]:
+            ring = [point(x+radius*scale*math.cos(i*math.pi/6),
+                          z+radius*scale*math.sin(i*math.pi/6),base+radius*height)
+                    for i in range(12)]
+            if previous:
+                join(previous,ring,gold)
+            previous = ring
+        face(ring,gold)
+    mesh.to_mesh(obj.data)
+    mesh.free()
+    obj.data.update()
+
+def regalia(obj,cloth):
+    import bmesh
+    from mathutils import Matrix
+    mesh=bmesh.new();mesh.from_mesh(obj.data)
+    gold=obj.data.materials.find("Mat_BrassGold")
+    steel=obj.data.materials.find("Mat_PlateSteel")
+    def surface(x,z,sign,offset):
+        ok,p,_,_=obj.ray_cast((x,sign*.52,z),(0,-sign,0))
+        if not ok:raise ValueError((obj.name,x,z))
+        p.y+=sign*offset
+        return p
+    def strip(rows,sign,m):
+        prev=None
+        for row in rows:
+            verts=[mesh.verts.new(surface(x,z,sign,h)) for x,z,h in row]
+            if prev:
+                for i in range(len(verts)-1):
+                    f=mesh.faces.new((prev[i],prev[i+1],verts[i+1],verts[i]))
+                    f.normal_update()
+                    if f.normal.y*sign<0:f.normal_flip()
+                    f.material_index=m
+            prev=verts
+    def stud(x,z,sign,r):
+        p=surface(x,z,sign,.001)
+        geo=bmesh.ops.create_uvsphere(mesh,u_segments=10,v_segments=6,radius=r,matrix=Matrix.Translation(p))
+        for v in geo['verts']:
+            for f in v.link_faces:f.material_index=gold
+    if cloth:
+        # Braid follows the actual folds and shares their four cape joints.
+        for s in (-1,1):
+            for inset,width in [(.017,.009),(.034,.003)]:
+                strip([[(s*(.166+.164*(1.44-z)-inset+dx),z,.004) for dx in (-width/2,width/2)]
+                       for z in [.38+i*.01 for i in range(96)]],1,gold)
+        for dx,dz,length in [(0,1,.136),(1,0,.126),(-1,0,.126),(0,-1,.215)]:
+            rows=[]
+            for j in range(30):
+                t=j/29;w=.018+.029*t**3
+                rows.append([(dx*t*length-dz*w*i/8,1.078+dz*t*length+dx*w*i/8,.005) for i in range(-8,9)])
+            strip(rows,1,gold)
+        for sx in (-1,1):
+            for sz in (-1,1):
+                strip([[(sx*(.062+d*.016),1.078+sz*(.062+k*.021),.004) for d in (-1+abs(k),1-abs(k))]
+                       for k in (-.99,-.5,0,.5,.99)],1,gold)
+    else:
+        for s in (-1,1):
+            # Fan flutes rise from the waist on either side of the existing badge.
+            for j in range(3):
+                rows=[]
+                for i in range(34):
+                    t=i/33;z=1.174+t*(.19+.018*j)
+                    x=.024+.018*j+(.052+.012*j)*t*t
+                    rows.append([(s*(x+d*.006),z,.001+.004*(1-abs(d))*math.sin(math.pi*t)) for d in (-1,0,1)])
+                strip(rows,-1,steel if j<2 else gold)
+                stud(s*x,z,-1,.005)
+            for z in (1.584,1.596):
+                strip([[(s*.080*i/26,z+.014*(i/26)**2+k,.0025) for k in (0,.004)] for i in range(27)],1,gold)
+            for i in range(3):
+                stud(s*(.017+.026*i),1.612+.003*i,1,.005)
+            strip([[(s*(.024+.057*i/23+d),1.782-.067*i/23,.0025) for d in (-.002,.002)] for i in range(24)],1,gold)
+    mesh.to_mesh(obj.data);mesh.free();obj.data.update()
+
+regalia(body,False)
+regalia(cape,True)
+chest_badge(body)
 skinned(body,body_weights)
 skinned(cape,cape_weights)
 
@@ -319,6 +455,8 @@ bpy.ops.export_scene.fbx(filepath=str(unity/"Gothic_Knight.fbx"),use_selection=T
     object_types={"ARMATURE","MESH"},axis_forward="-Z",axis_up="Y",
     bake_anim=False,add_leaf_bones=False,mesh_smooth_type="FACE",
     use_armature_deform_only=False,path_mode="AUTO")
+
+if "--body-only" in sys.argv:sys.exit(0)
 
 # Standalone equipment with runtime-friendly local axes and game-sized face.
 def weapon_copy(obj,name):

@@ -19,10 +19,10 @@ namespace KnightVsArcher
         public void Reset(Side side)
         {
             Mode=side==Side.Spectator?ViewMode.Cinematic:game.Settings.firstPerson?ViewMode.FirstPerson:ViewMode.ThirdPerson;
-            bool right=game.Right?.Side==side;
-            Yaw=right?180+(side==Side.Archer&&Mode==ViewMode.ThirdPerson?Mathf.Asin(.78f/game.Rules.distance)*Mathf.Rad2Deg:0):0;
-            Pitch=side==Side.Archer?-.24f:.27f;
-            Lock=side is Side.Knight or Side.Mercenary;Aiming=false;kick=cuts=0;shot=0;snap=true;
+            bool right=game.Right?.Side==side,ranged=DuelRules.Ranged(side);
+            Yaw=right?180+(ranged&&Mode==ViewMode.ThirdPerson?Mathf.Asin(.78f/game.Rules.distance)*Mathf.Rad2Deg:0):0;
+            Pitch=ranged?-.24f:.27f;
+            Lock=!ranged&&side!=Side.Spectator;Aiming=false;kick=cuts=0;shot=0;snap=true;
             boom=game.Settings.cameraDistance;free=Camera.transform.position;
         }
         public void Flip()
@@ -55,6 +55,10 @@ namespace KnightVsArcher
             if(Mode!=ViewMode.FirstPerson)p=p-axis*game.Settings.cameraDistance*(Aiming?.66f:1)+(Quaternion.Euler(0,Yaw,0)*Vector3.right)*.78f;
             if(!snap&&Mode==ViewMode.ThirdPerson)p=Camera.transform.position;
             float depth=Mathf.Max(1,Vector3.Dot(e.Position-p,axis));
+            // Use the seated target's actual depth for the offset third-person camera.
+            var bard=game.Arena?.Bard;
+            if(bard!=null&&!bard.Dead&&bard.Body.Raycast(new Ray(p,axis),out var seat,90))
+                depth=seat.distance;
             return (p+depth*axis-u.BowOrigin).normalized;
         }
         public void Step(float dt,Vector3 fly)
@@ -81,7 +85,10 @@ namespace KnightVsArcher
                 if(game.LastImpactUntil>game.Clock&&!wholeMatch)target=Vector3.Lerp(target,game.LastImpact,.25f);
                 if(game.Ended&&!game.Replaying&&game.Winner.HasValue){
                     Fighter down=game.Winner==a.Side?b:a;
-                    if(down.Dead)target=Vector3.Lerp(target,down.Position+Vector3.up*.81f,.65f);
+                    if(down.Dead&&down.Model.RigBones>0){
+                        Vector3 focus=Vector3.Lerp(down.Model.Hip,down.Model.Crown,.48f);
+                        target=Vector3.Lerp(target,focus,.68f);
+                    }
                 }
                 float yaw=DuelRules.Yaw(b.Position-a.Position)+degrees+Mathf.Sin(cuts*.21f)*8;
                 eye=target+DuelRules.Axis(yaw)*Mathf.Max(4.42f,range*(game.Ended?.61f:.77f)+1.75f);

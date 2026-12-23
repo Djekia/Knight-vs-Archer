@@ -20,6 +20,16 @@ scene = bpy.context.scene
 model = bpy.data.collections["Mercenary_Collection"]
 body = bpy.data.objects["Mercenary_Body"]
 weapon = bpy.data.objects["Mercenary_Pollaxe"]
+if "--refresh-armour" in sys.argv:
+    # Refresh only the body mesh and retain the original scene and equipment.
+    materials={m.name:m for m in bpy.data.materials}
+    replacement,_=generator["build_mercenary_body"](materials,model)
+    old=body.data
+    body.data=replacement.data
+    bpy.data.objects.remove(replacement,do_unlink=True)
+    if not old.users:bpy.data.meshes.remove(old)
+    bpy.context.preferences.filepaths.save_version=0
+    bpy.ops.wm.save_as_mainfile(filepath=str(folder/"Mercenary Refined.blend"))
 for obj in (body, weapon):
     transform = obj.matrix_world.copy()
     obj.parent = None

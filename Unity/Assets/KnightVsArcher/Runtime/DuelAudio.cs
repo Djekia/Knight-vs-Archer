@@ -20,13 +20,66 @@ namespace KnightVsArcher
         internal AudioClip LastMeleeClip {get;private set;}
         internal bool RecordedImpactsLoaded=>swordImpact&&pollaxeImpact;
         internal float PollaxeLeadIn=>pollaxeImpact?pollaxeStart/(float)pollaxeImpact.frequency:0;
+        internal AudioClip Cue(string key)=>sounds[key];
+        internal bool BardPlaying=true;
+        private float bardLevel=1;
+        internal static string ResultCue(Side role,Side? winner)
+            =>!winner.HasValue?"finish":role==Side.Spectator||winner==role?"victory":"defeat";
+
+        // Short brass calls, with a softer open fifth beneath the last note.
+        private static AudioClip Cadence(bool win)
+        {
+            const int rate=24000;
+            var samples=new float[rate*2];
+            void Note(float at,float hz,float duration,float gain)
+            {
+                int offset=(int)(at*rate);
+                double phase=0;
+                for(int i=0;i<duration*rate;i++){
+                    float t=i/(float)rate;
+                    phase+=2*System.Math.PI*hz/rate*(1-.021*System.Math.Exp(-62*t)+.002*System.Math.Sin(31*t));
+                    float env=Mathf.SmoothStep(0,1,t/.043f)*Mathf.SmoothStep(0,1,(duration-t)/.24f);
+                    float p=(float)phase;
+                    float body=.63f*Mathf.Sin(p)+.23f*Mathf.Sin(2*p)+.1f*Mathf.Sin(3*p)+.04f*Mathf.Sin(4*p);
+                    samples[offset+i]+=body*env*gain*Mathf.Exp(-t*.87f);
+                }
+            }
+            if(win){
+                Note(.12f,293.66f,.30f,.49f);Note(.31f,440,.30f,.48f);
+                Note(.51f,587.33f,.86f,.46f);Note(.52f,369.99f,.83f,.23f);Note(.53f,146.83f,.96f,.36f);
+            }else{
+                Note(.05f,196,.49f,.48f);Note(.33f,155.56f,.54f,.48f);
+                Note(.67f,130.81f,1.05f,.50f);Note(.69f,65.41f,1.09f,.45f);
+            }
+            for(int i=2033;i<samples.Length;i++)samples[i]+=samples[i-2033]*.14f;
+            return Make(win?"Victory":"Defeat",samples);
+        }
+        private static AudioClip FallSound()
+        {
+            var samples=new float[15840];
+            var rnd=new System.Random(829);
+            float low=0,phase=0;
+            for(int i=0;i<samples.Length;i++){
+                float t=i/24000f;
+                low=Mathf.Lerp(low,(float)rnd.NextDouble()*2-1,.21f);
+                phase+=(56+93*Mathf.Exp(-54*t))*Mathf.PI*2/24000;
+                float thud=Mathf.Sin(phase)*.65f*Mathf.Exp(-16*t);
+                float rustle=low*(1.25f*Mathf.Exp(-9*t)+.55f*Mathf.Exp(-29*Mathf.Abs(t-.17f)));
+                samples[i]=(float)System.Math.Tanh(thud+rustle)*Mathf.Min(1,t*240);
+            }
+            return Make("Fall",samples);
+        }
         public DuelAudio(Transform parent)
         {
             var root=DuelMeshes.Group("Arena mixer",parent);
             combat=root.gameObject.AddComponent<AudioSource>();
             step=root.gameObject.AddComponent<AudioSource>();
             music=root.gameObject.AddComponent<AudioSource>();
-            battle=root.gameObject.AddComponent<AudioSource>();
+            battle=DuelMeshes.Group("Bard music",root).gameObject.AddComponent<AudioSource>();
+            battle.dopplerLevel=0;
+            battle.rolloffMode=AudioRolloffMode.Linear;
+            battle.minDistance=3;
+            battle.maxDistance=32;
             wind=root.gameObject.AddComponent<AudioSource>();
             for(int i=0;i<impacts.Length;i++){
                 var source=DuelMeshes.Group("Impact voice "+(i+1),root).gameObject.AddComponent<AudioSource>();
@@ -45,6 +98,7 @@ namespace KnightVsArcher
             sounds["release"]=Clip("String release",.17f,270,126,.55f,.35f,.5f);
             sounds["swing"]=Clip("Weapon sweep",.22f,134,74,.07f,.69f,.64f);
             sounds["axe-swing"]=Clip("Pollaxe sweep",.25f,106,48,.18f,.65f,.39f);
+            sounds["punch"]=Clip("Fist impact",.155f,176,48,.72f,.36f,.24f);
             sounds["haft"]=Clip("Haft impact",.19f,142,59,.54f,.42f,.21f);
             sounds["shield"]=Clip("Arrow on steel",.39f,1180,823,.48f,.46f,.52f);
             sounds["steel"]=Clip("Steel hit",.32f,740,421,.35f,.43f,.27f);
@@ -54,6 +108,8 @@ namespace KnightVsArcher
             sounds["earth-step"]=Clip("Boot on soil",.19f,86,41,.08f,.53f,.82f);
             sounds["equip"]=Clip("Gear swap",.29f,216,176,.14f,.50f,.14f);
             sounds["whoosh"]=Clip("Close arrow",.18f,710,120,.04f,.61f,.75f);
+            sounds["fall"]=FallSound();
+            sounds["victory"]=Cadence(true);sounds["defeat"]=Cadence(false);
             sounds["finish"]=Clip("Round end",1.2f,146.83f,146.83f,.37f,0,.87f);
             sounds["supply"]=Clip("Provisions",.49f,523,784,.28f,.024f,.27f);
             sounds["snap"]=Clip("Guard snap",.26f,1156,1037,.23f,.15f,.81f);
@@ -78,13 +134,34 @@ namespace KnightVsArcher
                 rain=!rain;wind.clip=sounds[rain?"rain":"wind"];wind.Play();
             }
         }
+        internal float SongTime {get;private set;}
+        private void FollowRecording(float dt)
+        {
+            if(!battle.clip||!battle.isPlaying)return;
+            // Interpolate between audio buffer updates, snapping only on a seek or loop.
+            float sample=battle.timeSamples/(float)battle.clip.frequency;
+            float next=SongTime+dt;
+            SongTime=Mathf.Abs(sample-next)>.14f?sample:Mathf.MoveTowards(next,sample,dt*.095f);
+        }
+        private float bardGain=1;
+        internal static float BardGain(float distance)=>Mathf.SmoothStep(1.32f,1f,Mathf.InverseLerp(3.5f,10f,distance));
+        internal void LocateBard(Vector3 source,Vector3 listener)
+        {
+            battle.transform.position=source;
+            // Pull the existing stereo recording toward the stage as the listener approaches.
+            float distance=Vector3.Distance(listener,source);
+            bardGain=BardGain(distance);
+            battle.spatialBlend=.68f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(15,3,distance));
+        }
         public void Mix(float dt,bool menu,bool quiet)
         {
+            FollowRecording(dt);
             blend=Mathf.MoveTowards(blend,menu?0:1,dt*.67f);
             duck=Mathf.MoveTowards(duck,quiet?.42f:0,dt*1.23f);
             float gain=musicGain*(1-duck);
             music.volume=gain*.56f*Mathf.Cos(blend*Mathf.PI*.5f);
-            battle.volume=gain*.64f*Mathf.Sin(blend*Mathf.PI*.5f);
+            bardLevel=Mathf.MoveTowards(bardLevel,BardPlaying?1:0,dt*2.6f);
+            battle.volume=gain*.64f*bardGain*bardLevel*Mathf.Sin(blend*Mathf.PI*.5f);
             wind.volume=atmosphere*(menu?.17f:rain?.57f:.46f);
             if(menu&&blend==0&&battle.isPlaying){battle.Pause();battlePaused=true;}
             if(!menu&&battle.clip&&!battle.isPlaying){
@@ -114,14 +191,21 @@ namespace KnightVsArcher
         }
         public void Swing(Side attacker,Technique move,Vector3 point)
         {
-            bool polearm=attacker==Side.Mercenary;
+            if(attacker==Side.Elmin){PlayAt(sounds["swing"],point,.3f,pitch:1.5f);return;}
+            bool polearm=attacker is Side.Mercenary or Side.Axeman;
             PlayAt(sounds[polearm?"axe-swing":"swing"],point,move==Technique.Heavy?.73f:.49f,
                 pitch:move==Technique.Quick?1.17f:move==Technique.Heavy?.88f:1f);
         }
         public void MeleeImpact(Side attacker,Technique move,bool metal,Vector3 point)
         {
-            bool haft=attacker==Side.Mercenary&&move==Technique.Bash;
-            bool axe=attacker==Side.Mercenary&&!haft;
+            if(attacker==Side.Elmin){
+                LastMeleeClip=sounds["punch"];
+                PlayAt(LastMeleeClip,point,move==Technique.Heavy?.95f:.76f,pitch:move==Technique.Quick?1.16f:.94f);
+                if(metal)PlayAt(sounds["haft"],point,.32f);
+                return;
+            }
+            bool haft=(attacker is Side.Mercenary or Side.Axeman)&&move==Technique.Bash;
+            bool axe=(attacker is Side.Mercenary or Side.Axeman)&&!haft;
             AudioClip clip=haft?sounds["haft"]:axe?pollaxeImpact:swordImpact;
             int offset=haft?0:axe?pollaxeStart:swordStart;
             if(!clip){

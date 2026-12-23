@@ -534,6 +534,18 @@ def sculpt_boot(b,side,knee,ankle,uo_s,uf_s,ua_s,slen):
         for dt in (-.021,.021):
             b.add_rivet(buckle+ua_s*dt+uo_s*.003,uo_s,mat_name="Mat_BrassAged",radius=.0031,height=.0018)
 
+    # Narrow flutes and brass-edged collars follow the existing greave surface.
+    def greave(t,rx,ry,lo,hi,n):
+        return ring_in_frame(knee+ua_s*t*slen,uo_s,uf_s,rx,ry,n=n,ridge_fwd=.014,
+                             arc_start=math.radians(lo),arc_end=math.radians(hi),closed=False)
+    for t,rx,ry in ((.155,.074,.075),(.845,.054,.056)):
+        b.add_loft([greave(t+dt,rx+.002,ry+.002,14,166,20) for dt in (-.008,.008)],
+                   "Mat_BrassAged",False,thickness=.002)
+    for angle in (65,115):
+        b.add_loft([greave(t,x+.002,y+.002,angle-2.5,angle+2.5,4)
+                    for t,x,y in ((.18,.074,.075),(.39,.073,.074),(.72,.058,.059),(.83,.054,.057))],
+                   "Mat_BrightEdgeSteel",False,thickness=.0018)
+
     # Shingled ankle and instep plates follow the curve of the leather boot.
     lames=[
         ((.012,.146,.053),(.038,.137,.055),(.063,.115,.055)),
@@ -562,6 +574,9 @@ def sculpt_boot(b,side,knee,ankle,uo_s,uf_s,ua_s,slen):
         # A narrow turned edge casts a visible seam between lames.
         rim=[plates[-1], [p+forward*.002-up*.002 for p in plates[-1]]]
         b.add_loft(rim,"Mat_DarkIron",closed_u=False,thickness=.0016)
+        if i in (1,3):
+            b.add_loft([[p+up*.002-forward*d for p in plates[-1][2:11]] for d in (.001,.005)],
+                       "Mat_BrightEdgeSteel",False,thickness=.0016)
         if i<4:
             for j,sign in ((2,1),(10,-1)):
                 span=vnorm(across*sign+up*.57)
@@ -580,6 +595,11 @@ def sculpt_boot(b,side,knee,ankle,uo_s,uf_s,ua_s,slen):
                        +up*max(.019,z+rise*math.sin(angle)))
         toe.append(row)
     b.add_loft(toe,"Mat_WornSteel",closed_u=False,thickness=.0035)
+
+    b.add_loft([[p+up*.002+forward*d for p in toe[1][2:15]] for d in (0,.004)],
+               "Mat_BrassAged",False,thickness=.0016)
+    for j in (5,8,11):
+        b.add_rivet(toe[2][j],up,mat_name="Mat_BrightEdgeSteel",radius=.0027,height=.002,segs=8)
 
     sole=[(-.071,.026),(-.061,.043),(-.025,.053),(.024,.053),(.077,.061),
           (.128,.059),(.172,.050),(.205,.034),(.221,.015)]
@@ -677,6 +697,20 @@ def build_mercenary_body(mats, col):
             f = rry * si + (0.015 * (si ** 3) if si > 0 else 0.0)
             y = -f + ryo
             b.add_rivet((x, y, rz), (co, -si, 0.05), mat_name="Mat_BrassAged", radius=0.0038, height=0.0028)
+
+    # Small eight-point sun badge on the open side of the brigandine.
+    c=Vector((.087,-.149,1.319))
+    normal=vnorm(Vector((.40,-1,.06)))
+    u=vnorm(Vector((1,.40,0)))
+    v=normal.cross(u)
+    b.add_rivet(c,normal,mat_name="Mat_DarkIron",radius=.037,height=.005,segs=24)
+    for i in range(8):
+        a=i*math.pi/4
+        axis=u*math.cos(a)+v*math.sin(a)
+        p=c+normal*.007
+        b.add_box_bar(p+axis*.009,p+axis*(.032 if i%2==0 else .025),normal,.005,.003,"Mat_BrassAged")
+    b.add_rivet(c+normal*.006,normal,mat_name="Mat_BrassAged",radius=.013,height=.004,segs=16)
+    b.add_rivet(c+normal*.01,normal,mat_name="Mat_BrightEdgeSteel",radius=.007,height=.003,segs=12)
 
     # Diagonal Leather Cross-Baldric Strap
     baldric_pts = [
@@ -1177,6 +1211,13 @@ def build_mercenary_body(mats, col):
             ]
         ], "Mat_WornSteel", closed_u=False, thickness=0.0046)
 
+        for sign in (-1,1):
+            edge=knee+u_k*(sign*.044)
+            b.add_loft([ring_in_frame(edge+u_k*d,uo_k,uf_k,.082,.082,n=16,ridge_fwd=.018,
+                        arc_start=.05,arc_end=3.08,closed=False) for d in (-.003,.003)],
+                        "Mat_BrightEdgeSteel",False,thickness=.002)
+        for d in (-.041,.041):
+            b.add_rivet(knee+uf_k*.094+uo_k*d,uf_k+uo_k*d*12,mat_name="Mat_BrassAged",radius=.005,height=.004)
         wing_rings = []
         for w_off, w_rad in [(0.0, 0.032), (0.016, 0.044), (0.030, 0.038)]:
             cw = knee + uo_k * (0.076 + w_off * 0.45) - uf_k * (0.005 + w_off * 0.25)

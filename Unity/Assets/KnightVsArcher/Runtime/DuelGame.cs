@@ -13,14 +13,32 @@ namespace KnightVsArcher
             public Transform Visual;
             public TrailRenderer Trail;
             public Vector3 Position,Velocity;
-            public float Age;
-            public bool Stuck, Rebounded, Heard;
+            public float Age,Gravity,Drag,Pierce;
+            public bool Removed,Stuck, Rebounded, Heard;
+            private Transform anchor;
+            private Vector3 offset;
+            private Quaternion orientation;
+            internal bool Embedded=>anchor!=null;
+            internal void Embed(Transform bone)
+            {
+                // A first-person head can be scaled down. Keep world-size offsets.
+                anchor=bone;
+                var inverse=Quaternion.Inverse(bone.rotation);
+                offset=inverse*(Visual.position-bone.position);
+                orientation=inverse*Visual.rotation;
+            }
+            internal void Follow()
+            {
+                if(!anchor)return;
+                Position=anchor.position+anchor.rotation*offset;
+                Visual.SetPositionAndRotation(Position,anchor.rotation*orientation);
+            }
         }
 
         private struct Hit
         {
             public Region Part;
-            public bool World;
+            public bool World,Bard;
             public Vector3 Point,Normal;
             public float Distance;
         }
@@ -55,6 +73,12 @@ namespace KnightVsArcher
         public int HistoryKnight=>PlayerPrefs.GetInt("KVA-winsKnight",0);
         public int HistoryArcher=>PlayerPrefs.GetInt("KVA-winsArcher",0);
         public int HistoryMercenary=>PlayerPrefs.GetInt("KVA-winsMercenary",0);
+        public int HistoryHuscarl=>PlayerPrefs.GetInt("KVA-winsHuscarl",0);
+        public int HistoryLion=>PlayerPrefs.GetInt("KVA-winsLion",0);
+        public int HistoryElmin=>PlayerPrefs.GetInt("KVA-winsElmin",0);
+        public int HistoryAxeman=>PlayerPrefs.GetInt("KVA-winsAxeman",0);
+        public int HistorySwordsman=>PlayerPrefs.GetInt("KVA-winsSwordsman",0);
+        public int HistoryCrossbowman=>PlayerPrefs.GetInt("KVA-winsCrossbowman",0);
         public RenderTexture ScaledFrame=>post.Output;
         public bool NextRound=>!Training&&RoundNumber<Rules.rounds&&Mathf.Max(LeftScore,RightScore)<Rules.rounds/2+1;
         public float Clock {get;private set;}
@@ -71,12 +95,16 @@ namespace KnightVsArcher
         private Transform matchRoot;
         private DuelBrain leftBrain,rightBrain;
         private DuelInterface hud;
+        internal DuelInterface Interface=>hud;
         internal void ReviewGuide(bool open)=>hud.Guide=open;
         private DuelPost post;
         private ArmoryDisplay armory;
+        internal float? StudyTime;
         private bool automated;
         internal bool Benchmark {get;private set;}
         internal Intent? TestLeft,TestRight;
+        // The editor harness starts the native checks after Awake, with no command-line switch.
+        internal void Automate(){automated=true;Benchmark=false;gameObject.AddComponent<DuelSmoke>();}
         private ScreenState previousState;
         private float finishWall,lastCapture,visualClock,playhead,tapeOrigin;
         private int replayFrame;
@@ -127,8 +155,6 @@ namespace KnightVsArcher
 
         private void Awake()
         {
-            Application.targetFrameRate=120;
-            QualitySettings.vSyncCount=1;
             Time.fixedDeltaTime=Step;
             Settings=DuelSettings.Read();
             Audio=new DuelAudio(transform);Audio.Apply(Settings);
@@ -146,6 +172,14 @@ namespace KnightVsArcher
             Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
             Benchmark=Array.Exists(Environment.GetCommandLineArgs(),v=>v=="-kva-balance");
             automated=Benchmark||Array.Exists(Environment.GetCommandLineArgs(),value=>value=="-kva-smoke");
+            var args=Environment.GetCommandLineArgs();
+            bool gallery=Array.Exists(args,a=>a=="-kva-gallery");
+            if(!Application.isEditor){
+                if(automated||gallery)ApplyFrameCap(120,false);
+                else ApplyFrameCap(Settings.fpsCap,Settings.vSync);
+                if(!automated&&!gallery&&!Array.Exists(args,a=>a=="-screen-fullscreen"||a=="-window-mode"))
+                    ApplyDisplay(Settings.displayMode);
+            }
             if(!automated&&SystemInfo.graphicsDeviceType!=UnityEngine.Rendering.GraphicsDeviceType.Null){
                 armory=new ArmoryDisplay(transform,cam,Settings);
                 armory.Show();
@@ -173,8 +207,10 @@ namespace KnightVsArcher
             Run?.Configure(Rules);
             MovingTarget=false;
             Side rival=DuelRules.GetRival(side,Rules.opponent);
-            Side leftSide=side==Side.Spectator?Side.Knight:side==Side.Archer?rival:side;
-            Side rightSide=side==Side.Archer?Side.Archer:rival;
+            // Ranged fighters always stand on the right so the facing and camera layout stay the same.
+            bool rangedRole=DuelRules.Ranged(side);
+            Side leftSide=side==Side.Spectator?Side.Knight:rangedRole?rival:side;
+            Side rightSide=rangedRole?side:rival;
             if(Left!=null&&(Left.Side!=leftSide||Right.Side!=rightSide))series=false;
             if(!series){ LeftScore=0;RightScore=0;RoundNumber=1; Stationary=training; }
             drawHeld=false;SelectedLine=Line.Left;gesture=Vector2.zero;ContactUntil=0;
@@ -188,7 +224,7 @@ namespace KnightVsArcher
             }
             bool rebuild=Arena==null||Arena.Venue!=Rules.venue||!preserveRules;
             if(rebuild){Arena?.Dispose();Arena=new DuelArena(transform,Rules,Benchmark?1776+(int)Rules.venue:unchecked(++layoutSeed));}
-            Arena.ResetSupplies();
+            Arena.ResetSupplies();Arena.Bard.Reset();Audio.BardPlaying=true;
             matchRoot=DuelMeshes.Group("Current round",transform);
             Left=Spawn(leftSide,new Vector3(0,.016f,-Rules.distance/2f),0);
             Right=Spawn(rightSide,new Vector3(0,.016f,Rules.distance/2f),180);
@@ -205,7 +241,9 @@ namespace KnightVsArcher
             else ShowCall(training?"Training":"Fight",.82f);
             if(training) ShowToast(side switch {
                 Side.Archer=>"Hold attack to draw, then release to shoot.",
-                Side.Mercenary=>"Flick to choose a cut. Match the red mark and guard to parry.",
+                Side.Elmin=>"Alternate hands, then land an uppercut or haymaker for +12 damage and 10 stamina.",
+                Side.Crossbowman=>"Hold attack to span the crossbow, then release to shoot.",
+                Side.Mercenary or Side.Huscarl or Side.Swordsman=>"Flick to choose a cut. Match the red mark and guard to parry.",
                 _=>"Flick to choose a cut. Match the red mark for a stronger block.",
             },6);
             else ToastUntil=0;
@@ -236,15 +274,66 @@ namespace KnightVsArcher
             if(Arena!=null)Arena.Root.gameObject.SetActive(false);
             armory?.Show();
         }
+        internal static int SyncInterval(double hz)
+        {
+            // Every second refresh at 120 Hz, every third at 180 Hz, etc.
+            // Other refresh rates use one refresh per frame for even pacing.
+            int interval=Mathf.Clamp(Mathf.RoundToInt((float)hz/60),1,4);
+            return Math.Abs(hz/interval-60)<1?interval:1;
+        }
+        internal static void ApplyFrameCap(int cap,bool sync)
+        {
+            QualitySettings.vSyncCount=sync?SyncInterval(Screen.currentResolution.refreshRateRatio.value):0;
+            Application.targetFrameRate=sync?60:cap;
+        }
+        internal void SetFrameTiming(bool sync,int manualCap)
+        {
+            Settings.vSync=sync;
+            Settings.fpsCap=manualCap;
+            ApplyFrameCap(manualCap,sync);
+        }
+
+        internal void ApplyDisplay(FullScreenMode mode)=>ApplyDisplay(mode,false);
+        private void ApplyDisplay(FullScreenMode mode,bool resetSize)
+        {
+            Settings.displayMode=mode;
+            if(Application.isEditor||SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null)return;
+            if(!resetSize&&Screen.fullScreenMode==mode)return;
+            if(!resetSize&&Screen.fullScreenMode==FullScreenMode.Windowed){
+                Settings.windowWidth=Screen.width;
+                Settings.windowHeight=Screen.height;
+            }
+            var display=Screen.mainWindowDisplayInfo;
+            int width=display.width,height=display.height;
+            if(width<=0||height<=0){width=Screen.currentResolution.width;height=Screen.currentResolution.height;}
+            if(mode==FullScreenMode.Windowed){
+                width=Mathf.Clamp(Settings.windowWidth,640,Mathf.Max(640,width-32));
+                height=Mathf.Clamp(Settings.windowHeight,400,Mathf.Max(400,height-80));
+            }
+            Screen.SetResolution(width,height,mode);
+        }
+
         public void MenuSettings()
         {
+            // Account for Alt+Enter and the player's launch overrides.
+            if(!Application.isEditor&&Array.IndexOf(DuelSettings.DisplayModes,Screen.fullScreenMode)>=0)
+                Settings.displayMode=Screen.fullScreenMode;
             previousState=State;
             State=ScreenState.Settings;
             hud.ResetSettingsScroll();
             FreeCursor();
         }
+        internal void RestoreDefaults()
+        {
+            Settings.RestoreDefaults();
+            ApplyDisplay(Settings.displayMode,true);
+            SetFrameTiming(Settings.vSync,Settings.fpsCap);
+            SettingsChanged();
+            Settings.Save();
+        }
         public void CloseSettings()
         {
+            hud.ReleaseSlider();
             Settings.Save();Audio.Apply(Settings,SettingsFromMenu?Weather.Cloudy:Rules?.weather);
             State=previousState;
         }
@@ -271,7 +360,6 @@ namespace KnightVsArcher
             MovingTarget=!MovingTarget;Stationary=true;Resume();
             ShowToast(MovingTarget?"Moving practice target":"Stationary practice target");
         }
-        public void SwitchTraining()=>StartDuel(DuelRules.NextTrainingFighter(Role),true,true);
         public void ToggleSpar(){
             MovingTarget=false;Stationary=!Stationary;Resume();
             ShowToast(Stationary?"Practice target":"Sparring AI active",2);
@@ -307,6 +395,13 @@ namespace KnightVsArcher
         {
             float real=Time.unscaledDeltaTime;
             Audio.Mix(real,State==ScreenState.Menu||State==ScreenState.Settings&&SettingsFromMenu,State==ScreenState.Pause||State==ScreenState.Results);
+            if(Arena!=null&&Arena.Root.gameObject.activeInHierarchy){
+                var bard=Arena.Bard;
+                Audio.LocateBard(bard.Root.position+Vector3.up*.78f,View.Camera.transform.position);
+                float at=Replaying?playhead:visualClock;
+                bard.Perform(Audio.SongTime,at);
+                Audio.BardPlaying=!bard.FallenAt(at);
+            }
             if(real>0)FPS=Mathf.Lerp(FPS,1/real,.09f);
             Flash=Mathf.Max(0,Flash-real*3.3f);
             if(hud.Guide){
@@ -314,7 +409,12 @@ namespace KnightVsArcher
                 return;
             }
             if(hud.BindingActive)return;
-            if(State==ScreenState.Settings){if(Down(Button.Pause))CloseSettings();return;}
+            if(State==ScreenState.Settings){
+                if(hud.ConfirmingReset){
+                    if(Input.GetKeyDown(KeyCode.Escape)||Down(Button.Pause))hud.CancelReset();
+                }else if(Down(Button.Pause))CloseSettings();
+                return;
+            }
             if(State==ScreenState.Pause){if(Down(Button.Pause))Resume();return;}
             if(State==ScreenState.Results){if(Down(Button.Pause))MainMenu();return;}
             if(State==ScreenState.Replay){
@@ -354,7 +454,7 @@ namespace KnightVsArcher
                 if(mouse>=0&&mouse<=6)
                     SampleDraw(Input.GetMouseButton(mouse),Input.GetMouseButtonDown(mouse),Input.GetMouseButtonUp(mouse));
                 else SampleDraw(Input.GetKey(attack),Input.GetKeyDown(attack),Input.GetKeyUp(attack));
-                if(drawPressed&&Controlled.Ammo==0)ShowToast("No arrows left",.75f);
+                if(drawPressed&&Controlled.Ammo==0)ShowToast(Controlled.Side==Side.Crossbowman?"No bolts left":"No arrows left",.75f);
             }else drawHeld=false;
             if(Down(Button.Vertical))queuedAttack=Technique.Vertical;
             else if(Down(Button.Diagonal))queuedAttack=Technique.Diagonal;
@@ -363,7 +463,7 @@ namespace KnightVsArcher
             else if(Down(Button.Quick))queuedAttack=Technique.Quick;
             else if(Down(Button.Bash))queuedAttack=Technique.Bash;
             else if(Down(Button.Attack)&&Controlled?.Bow==false)
-                queuedAttack=Controlled.Riposte>0?
+                queuedAttack=Controlled.Riposte>0||Controlled.Side==Side.Elmin&&Controlled.Sprint&&Vector3.Dot(Controlled.Motion,Controlled.Facing)>2.1f?
                     Technique.Horizontal:DuelRules.Cut(SelectedLine);
         }
         private void OnApplicationFocus(bool focus)
@@ -384,7 +484,7 @@ namespace KnightVsArcher
             float yaw=View.Lock?DuelRules.Yaw(other.Position-unit.Position):View.Yaw;
             return new Intent{Walk=Held(Button.Walk),GuardLine=SelectedLine,Move=MoveVector(yaw),Orbit=View.Lock,Aim=View.Aim(unit,other),Yaw=yaw,Sprint=Held(Button.Sprint),Guard=Held(Button.Guard),
                 Draw=unit.Bow&&(drawHeld||drawPressed),Release=unit.Bow&&queuedRelease,Swap=queuedSwap,Dodge=queuedDodge,Strike=queuedAttack,
-                Jump=queuedJump,AimHeld=Role==Side.Archer&&unit.Bow&&Held(Button.Guard),CancelDraw=queuedCancelDraw};
+                Jump=queuedJump,AimHeld=unit.Bow&&Held(Button.Guard),CancelDraw=queuedCancelDraw};
         }
         private void FixedUpdate()
         {
@@ -395,8 +495,12 @@ namespace KnightVsArcher
         {
             visualClock+=dt;
             if(Ended){
-                if(Left.Dead)Left.Death+=dt;
-                if(Right.Dead)Right.Death+=dt;
+                var fallen=Left.Dead?Left:Right.Dead?Right:null;
+                if(fallen!=null){
+                    float previous=fallen.Death;
+                    fallen.Death+=dt;
+                    if(previous<.58f&&fallen.Death>=.58f)Audio.SurfaceImpact("fall",fallen.Position);
+                }
                 return;
             }
             Clock+=dt;
@@ -485,14 +589,24 @@ namespace KnightVsArcher
                 InsideContact(attacker,defender,hand,tip,out var inner)&&(!found||inner.Part==Region.Shield)){
                 best=inner;found=true;blocked=inner.Part==Region.Shield;
             }
+            if(!found&&!Arena.Bard.Dead&&phase>=.3f&&phase<=.7f){
+                var from=attacker.Position+Vector3.up*1.26f;
+                if(Arena.Bard.Body.Raycast(new Ray(from,attacker.Facing),out var nearSeat,.93f)){
+                    found=true;best=new Hit{Bard=true,Point=nearSeat.point};
+                }
+            }
             if(!found)return;
             Vector3 origin=attacker.Position+Vector3.up*1.32f;
             if(WorldCast(origin,best.Point-origin,.024f,out _))return;
             attacker.AttackSpent=true;
+            if(best.Bard){
+                HitBard(attacker,best.Point,move.Damage*(DuelRules.Ranged(attacker.Side)?.65f:1f));
+                return;
+            }
             bool matched=defender.GuardLine==DuelRules.Direction(style);
             bool perfect=matched&&defender.TimedGuard;
             if(blocked){
-                defender.Block(move.Damage*(perfect?.14f:matched?.34f:.55f),attacker.Position);
+                defender.Block((attacker.Side==Side.Elmin&&style==Technique.Bash?42:move.Damage)*(perfect?.14f:matched?.34f:.55f),attacker.Position);
                 if(!matched)defender.Riposte=0;
                 if(perfect&&defender.Guard)defender.Deflect(attacker);
                 Feedback(attacker,"BLOCKED");
@@ -504,20 +618,29 @@ namespace KnightVsArcher
                 return;
             }
             if(defender.DodgeLeft>0&&defender.DodgeAge>.04f&&defender.DodgeAge<.23f){defender.Stats.Dodged++;Feedback(attacker,"EVADED");return;}
-            float parryCost=defender.Side==Side.Mercenary?Mathf.Lerp(11,19,move.Damage/55):10;
-            if(matched&&defender.Side!=Side.Knight&&!defender.Bow&&defender.Guard&&Vector3.Dot(defender.Facing,DuelRules.Flat(attacker.Position-defender.Position).normalized)>.56f&&defender.Spend(perfect?parryCost*.45f:parryCost)){
+            float parryCost=defender.Side==Side.Elmin?16:defender.Side is Side.Mercenary or Side.Huscarl or Side.Swordsman?Mathf.Lerp(11,19,move.Damage/55):10;
+            if(matched&&!DuelRules.Shielded(defender.Side)&&!defender.Bow&&defender.Guard&&Vector3.Dot(defender.Facing,DuelRules.Flat(attacker.Position-defender.Position).normalized)>.56f&&defender.Spend(perfect?parryCost*.45f:parryCost)){
                 defender.Riposte=.63f;attacker.Stagger=.17f;
+                if(defender.Side is Side.Huscarl or Side.Swordsman)defender.ParryPulse=1;
                 if(perfect)defender.Deflect(attacker);
                 Feedback(attacker,"PARRIED");Feedback(defender,perfect?"PERFECT PARRY":"PARRY");
                 if(perfect)Audio.SurfaceImpact("snap",best.Point);
                 BladeImpact(attacker.Side,style,best.Point,true);return;
             }
             float force=style==Technique.Bash?1.30f:Mathf.Min(.87f,move.Damage/56);
-            float armorScale=attacker.Side==Side.Mercenary?.30f:.50f;
-            float amount=move.Damage*(attacker.Side==Side.Archer?.65f:1)*(1-DuelRules.Armor(defender.Side,best.Part)*armorScale);
+            float armorScale=attacker.Side switch {Side.Elmin=>DuelRules.Shielded(defender.Side)?.76f:.5f,Side.Mercenary=>.30f,Side.Axeman=>.38f,_=>.50f};
+            bool finisher=false;
+            float amount=move.Damage*(DuelRules.Ranged(attacker.Side)?.65f:1)*(1-DuelRules.Armor(defender.Side,best.Part)*armorScale);
             if(best.Part==Region.Head)amount*=1.18f;
+            if(attacker.Side==Side.Elmin){
+                if(style==Technique.Diagonal)defender.Energy=Mathf.Max(0,defender.Energy-8);
+                if(attacker.ConnectPunch(style)){
+                    amount+=12;force=1.45f;finisher=true;
+                }
+            }
             attacker.Stats.Hits++;
             Deal(attacker,defender,amount,best.Point,force,style);
+            if(finisher)Feedback(attacker,"FINISHER   +10 STA");
         }
         private bool InsideContact(Fighter attacker,Fighter defender,Vector3 near,Vector3 tip,out Hit contact)
         {
@@ -548,6 +671,9 @@ namespace KnightVsArcher
             int count=Physics.OverlapSphereNonAlloc(p,radius,overlap,~0,QueryTriggerInteraction.Collide);
             bool found=false;hit=default;
             for(int i=0;i<count;i++){
+                if(Arena.Bard.Contains(overlap[i])){
+                    hit=new Hit{Point=p,Bard=true};found=true;continue;
+                }
                 if(!target.HitParts.TryGetValue(overlap[i],out Region region))continue;
                 if(!found||region==Region.Shield){
                     hit=new Hit{Point=p,Normal=-target.Facing,Part=region};found=true;
@@ -567,7 +693,10 @@ namespace KnightVsArcher
             for(int i=0;i<n;i++){
                 RaycastHit sample=query[i];
                 if(sample.distance>=best.Distance)continue;
-                if(target!=null&&target.HitParts.TryGetValue(sample.collider,out Region part)){
+                if(source!=null&&Arena.Bard.Contains(sample.collider)){
+                    best=new Hit{Point=sample.distance<.00001f?sample.collider.ClosestPoint(from):sample.point,
+                        Normal=sample.normal,Distance=sample.distance,Bard=true};
+                }else if(target!=null&&target.HitParts.TryGetValue(sample.collider,out Region part)){
                     if(part==Region.Shield&&Vector3.Dot(delta,target.Facing)>0)continue;
                     // Initial sphere overlaps report a zero contact point. Using it
                     // for the obstruction check sends a ray into the arena floor.
@@ -586,7 +715,8 @@ namespace KnightVsArcher
         }
         public void Loose(Fighter shooter)
         {
-            var node=FighterModel.Arrow(matchRoot);
+            bool crossbow=shooter.Side==Side.Crossbowman;
+            var node=crossbow?FighterModel.Bolt(matchRoot):FighterModel.Arrow(matchRoot);
             var trail=node.gameObject.AddComponent<TrailRenderer>();
             if(!trailMat)trailMat=Resources.Load<Material>("DuelParticles");
             if(trailMat)trail.sharedMaterial=trailMat;
@@ -594,11 +724,13 @@ namespace KnightVsArcher
             trail.startColor=new Color(1,.85f,.59f,.49f);trail.endColor=new Color(1,.82f,.58f,0);
             trail.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             trail.receiveShadows=false;
-            Vector3 v=shooter.Aim.normalized*DuelRules.Speed(shooter.Draw);
-            if(v.sqrMagnitude<1)v=shooter.Facing*DuelRules.Speed(shooter.Draw);
+            float speed=crossbow?DuelRules.BoltSpeed(shooter.Draw):DuelRules.Speed(shooter.Draw);
+            Vector3 v=shooter.Aim.normalized*speed;
+            if(v.sqrMagnitude<1)v=shooter.Facing*speed;
             Vector3 origin=shooter.BowOrigin;
             node.SetPositionAndRotation(origin,Quaternion.LookRotation(v));
-            projectiles.Add(new Projectile{Owner=shooter,Visual=node,Trail=trail,Position=origin,Velocity=v});
+            projectiles.Add(new Projectile{Owner=shooter,Visual=node,Trail=trail,Position=origin,Velocity=v,
+                Gravity=DuelRules.GravityScale(shooter.Side),Drag=DuelRules.Drag(shooter.Side),Pierce=crossbow?.55f:0});
             Audio.Play("release",shooter.Side==Role?1:.7f);
         }
         public Projectile FlyingArrow()
@@ -614,7 +746,7 @@ namespace KnightVsArcher
                 var approach=a.Velocity-u.Velocity;
                 float t=Vector3.Dot(here-a.Position,approach)/approach.sqrMagnitude;
                 if(t<.023f||t>.53f)continue;
-                Vector3 candidate=a.Position+approach*t+Physics.gravity*(t*t*.5f);
+                Vector3 candidate=a.Position+approach*t+Physics.gravity*(a.Gravity*t*t*.5f);
                 if(Vector3.Distance(candidate,here)<.9f)return new Vector2(t,candidate.y-u.Position.y);
             }
             return Vector2.zero;
@@ -624,7 +756,7 @@ namespace KnightVsArcher
             foreach(var a in projectiles){
                 if(a.Stuck)continue;
                 a.Age+=dt;
-                a.Velocity=(a.Velocity+Physics.gravity*dt)*(1-.063f*dt);
+                a.Velocity=(a.Velocity+Physics.gravity*(a.Gravity*dt))*(1-a.Drag*dt);
                 var target=a.Owner==Left?Right:Left;
                 Vector3 next=a.Position+a.Velocity*dt;
                 if(!Cast(a.Position,next,0,target.Dead||a.Rebounded?null:target,a.Owner,true,out Hit hit)){
@@ -636,6 +768,11 @@ namespace KnightVsArcher
                 }
                 float speed=a.Velocity.magnitude;
                 Vector3 direction=a.Velocity/speed;
+                if(hit.Bard){
+                    a.Removed=a.Stuck=true;a.Visual.gameObject.SetActive(false);
+                    HitBard(a.Owner,hit.Point,Mathf.Clamp(speed*.95f,8f,55f));
+                    continue;
+                }
                 if(hit.World){
                     bool stone=(Rules.venue==Venue.CastleCourtyard||Rules.venue==Venue.AshenRuins)&&hit.Point.y>.24f;
                     if(stone&&speed>15&&!a.Rebounded){Bounce(a,hit);continue;}
@@ -648,16 +785,17 @@ namespace KnightVsArcher
                     continue;
                 }
                 float incidence=Mathf.Clamp01(-Vector3.Dot(direction,hit.Normal));
-                if(target.Side!=Side.Archer&&DuelRules.Armor(target.Side,hit.Part)>.42f&&(incidence<.33f||speed<20)){
+                if(!DuelRules.Ranged(target.Side)&&a.Pierce<.5f&&DuelRules.Armor(target.Side,hit.Part)>.42f&&(incidence<.33f||speed<20)){
                     Bounce(a,hit);continue;
                 }
                 a.Owner.Stats.Landed++;
-                Stick(a,target.Model.Figure,hit.Point+direction*Mathf.Lerp(.044f,.12f,incidence));
+                Stick(a,null,hit.Point+direction*Mathf.Lerp(.044f,.12f,incidence));
+                a.Embed(target.Model.ImpactBone(hit.Part,hit.Point));
                 if(hit.Part==Region.Head)a.Owner.Stats.HeadHits++;
                 if(hit.Part==Region.Arm)a.Owner.Stats.ArmHits++;
                 if(hit.Part==Region.Leg)a.Owner.Stats.LegHits++;
                 int damageBefore=a.Owner.Stats.Damage;
-                Deal(a.Owner,target,DuelRules.ArrowDamage(speed,incidence,hit.Part,target.Side),hit.Point,.34f);
+                Deal(a.Owner,target,DuelRules.ArrowDamage(speed,incidence,hit.Part,target.Side,a.Pierce),hit.Point,.34f);
                 Feedback(a.Owner,hit.Part.ToString().ToUpperInvariant()+"   "+(a.Owner.Stats.Damage-damageBefore));
                 if(Ended)break;
             }
@@ -677,6 +815,17 @@ namespace KnightVsArcher
             a.Trail.emitting=false;
             if(host)a.Visual.SetParent(host,true);
         }
+        private void HitBard(Fighter attacker,Vector3 point,float damage)
+        {
+            var bard=Arena.Bard;
+            int dealt=bard.Hurt(Mathf.RoundToInt(damage*Rules.damage),visualClock,Audio.SongTime);
+            if(dealt==0)return;
+            numbers.Add((point,dealt,Time.unscaledTime+.64f));
+            Feedback(attacker,bard.Dead?"BARD FALLEN":$"BARD   {bard.Health} / {CourtBard.MaxHealth} HP");
+            Impact(point,false,bard.Dead?"fall":"wood");
+            if(bard.Dead)Audio.BardPlaying=false;
+            if(attacker==Controlled)ShowToast(bard.Dead?"The bard has fallen":$"Bard   {bard.Health} / {CourtBard.MaxHealth} HP",1.4f);
+        }
         private void Deal(Fighter attacker,Fighter target,float baseDamage,Vector3 p,float force,Technique? technique=null)
         {
             bool previouslyBraced=target.Braced;
@@ -685,7 +834,7 @@ namespace KnightVsArcher
             attacker.Stats.Damage+=dealt;
             Feedback(attacker,"HIT   "+dealt);
             numbers.Add((p,dealt,Time.unscaledTime+.64f));
-            bool metal=target.Side!=Side.Archer;
+            bool metal=target.Side!=Side.Elmin&&!DuelRules.Ranged(target.Side);
             if(technique is Technique move)BladeImpact(attacker.Side,move,p,metal);
             else Impact(p,metal,metal?"steel":"wood");
             if(target.Side==Role)Flash=1;
@@ -725,7 +874,7 @@ namespace KnightVsArcher
                 PlayerPrefs.Save();
             }
             ShowCall(winner.HasValue?winner+" wins":"Draw",1.45f);
-            Audio.Play("finish");FreeCursor();ClearQueue();Time.timeScale=.30f;
+            Audio.Play(DuelAudio.ResultCue(Role,winner));FreeCursor();ClearQueue();Time.timeScale=.30f;
         }
         private void CreateEffects()
         {
@@ -753,7 +902,7 @@ namespace KnightVsArcher
         private void LateUpdate()
         {
             if(State==ScreenState.Menu||State==ScreenState.Settings&&SettingsFromMenu){
-                armory?.Tick(Time.unscaledTime);
+                armory?.Tick(StudyTime??Time.unscaledTime,StudyTime.HasValue);
                 return;
             }
             if(Arena==null||!matchRoot||!matchRoot.gameObject.activeSelf)return;
@@ -767,6 +916,7 @@ namespace KnightVsArcher
                 if(!Replaying) {
                     Left.Model.Pose(Left,first&&Role==Left.Side,visualClock);
                     Right.Model.Pose(Right,first&&Role==Right.Side,visualClock);
+                    foreach(var shot in projectiles)shot.Follow();
                     if(visualClock>=lastCapture+.042f||tape.Count==0)Capture();
                 }
                 Arena.Tick(Replaying?playhead:visualClock);

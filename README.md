@@ -1,6 +1,8 @@
 # Knight vs Archer
 
-Play the standalone Windows game from [Knight vs Archer.exe](Unity/Builds/Windows-1.6.1/Knight%20vs%20Archer.exe).
+Play the standalone Windows game from the newest `Unity/Builds/Windows-<version>/` folder.
+
+[Character portraits and Blender files](Model%20Preview/Company/) · [Watch the court bard](Model%20Preview/Bard/Performance.mp4)
 
 For the Unity project, controls, and build instructions, see [Unity/README.md](Unity/README.md).
 

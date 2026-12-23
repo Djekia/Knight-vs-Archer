@@ -6,9 +6,80 @@ tags: [knight-vs-archer, project-memory]
 
 [[CHANGELOG|Changelog]]
 
+## Castle and clothing (1.9.6)
+
+DuelArena.Tower creates convex masonry colliders. Wall meshes are batched per wall so the local lights remain stable in forward rendering. The smoke suite checks 24 tower approaches and the point lights. Use -kva-gallery -kva-portraits -kva-lamps for close-ups and a camera distance sweep.
+Run rig_knight.py with -- <project folder> --body-only for the Knight armor and cape. Run company.py with -- Archer Crossbowman for the ranged clothing. The Huscarl's closed footwear is built in rig_freelance.py.
+
+## Huscarl (1.9.5)
+
+Run rig_freelance.py from Model Preview in Blender with medieval_mercenary_hero.glb in Downloads. This creates Huscarl.blend, Huscarl_Company.fbx and texture maps. WindowsBuild.PrepareHuscarl creates the Standard materials. The right glove and falchion are attached in Unity. Side.Huscarl uses the live BipedSkin solver and falchion move set. Use -kva-gallery -kva-huscarl -kva-film to render the combat study.
+
+## Lion Knight (1.9.4)
+
+Run lion_finish.py from Model Preview to rebuild the painted shield texture. LionKit generates the curved shield and adds the gauntlet at Hand_R in Unity. The Blender model ends at the right cuff.
+
+The uploaded 20261122064854_474f233b.fbx is the source for Model Preview/Lion Knight.blend. Run rig_lion.py in Blender from Model Preview to regenerate Lion_Company.fbx and the three maps. WindowsBuild.PrepareLion configures LionPlate.mat for the Standard shader. The internal enum is Side.Lion. Use -kva-gallery -kva-lion -kva-film for a motion study or -kva-balance -kva-lion for 84 seeded matches.
+
+## Projectile attachments (1.9.2)
+
+BipedSkin.ImpactBone selects the struck segment. DuelGame.Projectile stores an offset and orientation relative to that bone, independent of first-person head scaling. Update the visual after posing the fighter and before capturing replay frames. DuelSnapshot uses the recorded attachment flag so shots still fly before impact in replay.
+
+## Elmin (1.9.2)
+
+The shirted version lives in `Model Preview/Elmin 5`. Run rig.py in Blender from that directory to rebuild Elmin_Rigged.blend and the skinned Elmin_Company.fbx from Elmin_Tee.glb. The two PNG atlases must also be in Resources/Characters. The shirtless model stays separate.
+
+Boxing.cs provides the hand curves for Fighter.BladePose and BipedSkin. Fighter.ConnectPunch manages Momentum. DuelGame resolves the bonus after contact. Use the Windows player with `-batchmode -nographics -kva-smoke` for regression tests or `-batchmode -nographics -kva-balance -kva-elmin` for 72 seeded matches. Use `-kva-gallery -kva-elmin -kva-film` for a motion study in the temporary ElminMotion folder.
+
 ## 1.6.1 combat regression notes
 
 Preserve bow press and release events across physics steps in DuelGame.SampleDraw. Initial sphere overlaps can return a contact at the world origin. Use the closest collider point before checking for cover. DuelSmoke tests circling at 0.72 m and 1.21 m, a close parry, sustained draw and rapid taps.
+
+## 1.8.0 Falls and music
+
+BipedSkin.Collapse uses Fighter.Death for deterministic posing in the live match and replay. CourtBard tracks hit and fall times against the round visual clock. Arena reuse calls Bard.Reset at round start. DuelAudio fades the battle mix when the musician falls. Use `-kva-gallery -kva-falls` to review 48 frames per character at 30 samples per second and export raw mono cue samples at 24 kHz in the temporary kva-falls directory.
+
+## 1.7.10 Settings reset
+
+DuelSettings.RestoreDefaults overwrites the existing settings object from a fresh instance so the armory retains its reference. DuelGame reapplies the default window size, VSync, cap and audio, then saves only the settings key. DuelSmoke checks the full serialized result and preservation of the active round snapshot.
+
+## 1.7.9 Settings sliders
+
+DuelInterface.Fields uses Amount for numeric ranges and Steps for ordered choices. The track handles wheel input while labels leave page scrolling available. DuelSmoke.SliderStudy tests the same slider input handler with simulated drag and wheel values, without writing settings to disk. The FPS slider is available when VSync is off.
+
+## 1.7.8 Frame timing
+
+DuelSettings.vSync defaults to true, including for older saves. fpsCap stores the independent manual limit. DuelGame.SyncInterval selects 60 FPS on compatible displays and otherwise synchronizes to the display refresh rate. The Windows display test exercises VSync, all manual caps and re-enabling VSync.
+
+## 1.7.7 Display and sound
+
+DuelSettings stores displayMode, windowWidth, windowHeight and fpsCap. Use -1 for Unlimited. DuelGame applies the display controls immediately from both settings screens. Run the Windows player with `-screen-fullscreen 0 -kva-smoke -kva-display-test` to cycle display modes and measure the caps on the graphics device. The headless suite checks serialization and the bard volume curve. DuelAudio.BardGain uses listener distance and leaves the distant mix unchanged.
+
+## 1.7.6 Court bard
+
+Run Blender in background mode with `--python "Model Preview/Bard/court_bard.py"` to regenerate Court Bard.blend and CourtBard.fbx from the original seated OBJ and MTL. CourtBard.cs poses the skinned mesh from DuelAudio.SongTime. The movement uses the 100 BPM pulse of Medieval Story. DuelArena.BardStand owns the east platform and its collider. The musician is scenery and does not take a fighter slot.
+
+Use `-kva-gallery -kva-bard` for portraits in the temporary kva-bard directory. Add `-kva-bard-film` for 240 courtyard frames at 30 fps. Audio for the preview comes from the first eight seconds of Medieval Story.
+
+## 1.7.5 Knight heraldry
+
+`chest_badge` in `Model Preview/rig_knight.py` fits the emblem to the original breastplate before skinning. The editable rig and Unity body contain the badge. Leave the unrigged source plain to avoid generating a second badge. The player captures `company-Knight-chest.png` with `-kva-gallery -kva-portraits`.
+
+## 1.7.4 Swordsman wrist
+
+Keep the 35-degree finger angle in the Blender glove generator in sync with BipedSkin.GloveSpan. PoseFalchion uses a stable reference for hand roll and limits wrist bend to 42 degrees. The original grip centre test missed wrist flips, so DuelSmoke.WristStudy also measures hand rotation, bend and slip. Use `-batchmode -nographics -kva-smoke -kva-wrist` for the focused test. Watch `Model Preview/Company/Swordsman wrist.mp4` for standing and running.
+
+## 1.7.3 poses and equipment
+
+Fighter.AnimateGuard blends four sword guard weights. DuelSnapshot stores them with the guard direction and impact pulse. FighterModel.Carry handles visual poses. The gameplay sweep still uses Fighter.BladePose. The half-speed study and Unity close-ups are in `Model Preview/Company`. Regenerate the Mercenary armour with `rig_mercenary.py` and the project path followed by `--refresh-armour`.
+
+## 1.7.2 art notes
+
+The Swordsman wears a quilted doublet and short cloak. The Axeman’s decorative axe mesh lives in FighterModel.BuildAxe. Both rigged gloves use the palm offset in BipedSkin.PoseSwordArm. Review the grip with `-kva-gallery -kva-portraits` and rerun the swing tests after changes to the glove or skeleton.
+
+## 1.7 roster notes
+
+The roster has six fighters. The Axeman (bearded axe and round shield) uses the Knight brain and shield rules, the Swordsman (falchion, unshielded) the Mercenary brain and parry rules, and the Crossbowman the Archer brain with `DuelRules.BoltSpeed`, a .55 gravity scale and bolts that pierce .55 of armour. All six bodies are now skinned. The three additions and Archer load *_Company.fbx bodies through BipedSkin. Run Blender with `--background --python "Model Preview/company.py"` to regenerate them and their editable scenes in `Model Preview/Company/`. `DuelRules.GetRival` maps `OpponentChoice` to `Side` by name: never cast by offset, because `Side` holds `Spectator` at index 2. DuelSmoke asserts the whole opponent table.
 
 ## Current project
 
@@ -16,14 +87,14 @@ The standalone game is a Windows x64 Unity project in `Unity/`. The scene is `Un
 
 - The Gothic Knight, Mercenary and Archer editable rigs and regeneration scripts live in `Model Preview/`. The generated archer scene, its two generator scripts and its exports are in `Model Preview/Archer Generated/`; `Model Preview/rig_archer.py` turns `Archer_v3.blend` into the rigged FBXs. The rigged FBXs and equipment export to Unity’s `Resources/Characters/`.
 - `DuelGait.cs` calculates directional steps, airborne stance, and landing. `Fighter.cs` owns foot contact, jump impulse, stamina, and bow state. `BipedSkin.cs` retargets the skinned Knight, Mercenary and Archer to the live joint goals. `PollaxePose.cs` is shared by weapon visuals and collision timing.
-- `FighterModel.cs` poses the rigged Archer (generated body/bow from `Model Preview/rig_archer.py`, driven via `BipedSkin`) plus the live arrow, string, and procedural quiver/scabbard; it falls back to the original primitive-built archer if the FBXs are missing. `ArmoryDisplay.cs` stages the live menu backdrop. `DuelInterface.cs` draws the fighter and arena selector, HUD, and settings.
-- **Space** jumps, **Ctrl** dodges, **Shift+Ctrl** rolls, **G** cancels an archer draw, and **Q** switches archer weapons. Mercenary uses **F** for the butt strike and **right mouse** to parry. Use Settings → Controls to rebind and Settings → Battle to set the opponent.
-- The current Windows build is `Unity/Builds/Windows-1.6.1/Knight vs Archer.exe`. The build menu is **Knight vs Archer → Build Windows**.
+- `FighterModel.cs` poses the rigged Archer (body from `Model Preview/company.py` and bow from `Model Preview/rig_archer.py`, driven via `BipedSkin`) plus the live arrow, string, and procedural quiver/scabbard; it falls back to the original primitive-built archer if the FBXs are missing. `ArmoryDisplay.cs` stages the live menu backdrop. `DuelInterface.cs` draws the fighter and arena selector, HUD, and settings.
+- **Space** jumps, **Ctrl** dodges, **Shift+Ctrl** rolls, **G** cancels a draw, and **Q** switches the Archer's or Crossbowman's weapon. Mercenary uses **F** for the butt strike and **right mouse** to parry, as does the Swordsman with the pommel strike. Use Settings → Controls to rebind and Settings → Battle to set the opponent.
+- The current Windows build is the newest `Unity/Builds/Windows-<version>/` folder. The version is typed once, as `version` in `Editor/WindowsBuild.cs`; **Knight vs Archer → Build Windows** names the folder from it and writes it to Player Settings. The field guide label follows Player Settings.
 - The two supplied melee recordings are in `Unity/Assets/KnightVsArcher/Resources/CombatAudio/`. `DuelGame.cs` routes confirmed melee contacts and `DuelAudio.cs` handles spatial playback and sample lead-in.
-- The smoke test uses `-batchmode -nographics -kva-smoke`. Logs should end in `KVA native smoke: PASS`.
+- The smoke test needs no build: **Knight vs Archer → Run smoke test**, or `-executeMethod KnightVsArcher.SmokeTest.Run` on a batchmode editor, which exits 0 on a pass and 3 on a failure. A finished build takes `-batchmode -nographics -kva-smoke`. Logs should end in `KVA native smoke: PASS`.
 
 - In 1.4, the four flank obstacles use world colliders in DuelArena. DuelBrain steers around them. DuelGame checks for obstructions before resolving melee damage.
-- Run the standalone player with `-kva-gallery` to save previews of all three fighters, settings and the four venues in the Windows temporary folder.
+- Run the standalone player with `-kva-gallery` to save previews of all six fighters, settings and the four venues in the Windows temporary folder.
 
 - In 1.5, DuelRules maps four directions to techniques. DuelGame reads mouse flicks and arrow bindings, tracks relative movement between swing samples and displays contact outcomes through DuelInterface. The native tests cover both directions of orbit, all three fighters, matched guards, misses and sprinting.
 

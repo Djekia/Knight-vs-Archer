@@ -20,6 +20,14 @@ namespace KnightVsArcher
         public bool AttackSpent,Feinting;
         public bool Braced {get;private set;}
         public Line GuardLine;
+        // Blend poses in simulation time, so a direction change during a held
+        // block follows the same path at all frame rates and in replay.
+        internal Vector4 GuardPose;
+        internal float ParryPulse;
+        internal static Vector4 GuardWeights(Line line)=>line switch {
+            Line.Left=>new Vector4(1,0,0,0),Line.Up=>new Vector4(0,1,0,0),
+            Line.Right=>new Vector4(0,0,1,0),_=>new Vector4(0,0,0,1)
+        };
         internal Vector3 LastNear,LastFar,LastTarget;
         private float startYaw;
         public bool Exhausted {get;private set;}
@@ -30,9 +38,16 @@ namespace KnightVsArcher
         public Vector3 Position=>Body.position;
         public Vector3 Velocity=>DuelRules.Flat(Body.linearVelocity);
         public Vector3 Facing=>DuelRules.Axis(Yaw);
-        public Vector3 BowOrigin=>BowGrip+.19f*Aim+Vector3.up*.045f;
-        public Vector3 BowGrip=>Position+Vector3.up*Mathf.Lerp(1.24f,1.49f,AimBlend)+Facing*Mathf.Lerp(.29f,.54f,AimBlend)
-            -Vector3.Cross(Vector3.up,Facing)*Mathf.Lerp(.286f,.198f,AimBlend);
+        public Vector3 BowOrigin=>BowGrip+(Side==Side.Crossbowman?.47f:.19f)*Aim+Vector3.up*.045f;
+        public Vector3 BowGrip{
+            get{
+                // The crossbow is shouldered and held on the trigger, not out to the bow-hand side.
+                bool crossbow=Side==Side.Crossbowman;
+                return Position+Vector3.up*Mathf.Lerp(crossbow?1.26f:1.24f,crossbow?1.40f:1.49f,AimBlend)
+                    +Facing*Mathf.Lerp(crossbow?.27f:.29f,crossbow?.33f:.54f,AimBlend)
+                    -Vector3.Cross(Vector3.up,Facing)*Mathf.Lerp(crossbow?.06f:.286f,crossbow?.07f:.198f,AimBlend);
+            }
+        }
         public bool Dead=>Health<=0;
         public readonly Dictionary<Collider,Region> HitParts=new();
         private Vector3 dodgeVector;
@@ -56,16 +71,19 @@ namespace KnightVsArcher
         public void Bind(Side role,DuelSettings settings,FighterModel model)
         {
             Side=role;Model=model;
-            bool knight=role==Side.Knight;
-            Health=MaxHealth=role switch {Side.Knight=>settings.knightHealth,Side.Mercenary=>settings.mercenaryHealth,_=>settings.archerHealth};
-            Energy=MaxEnergy=role switch {Side.Knight=>settings.knightStamina,Side.Mercenary=>settings.mercenaryStamina,_=>settings.archerStamina};
-            Shield=MaxShield=knight?settings.shield:0;
-            Ammo=role==Side.Archer?settings.arrows:0;
-            Bow=role==Side.Archer;
+            Health=MaxHealth=role switch {
+                Side.Elmin=>settings.elminHealth,Side.Lion=>settings.lionHealth,Side.Knight=>settings.knightHealth,Side.Mercenary=>settings.mercenaryHealth,Side.Axeman=>settings.axemanHealth,
+                Side.Huscarl=>settings.huscarlHealth,Side.Swordsman=>settings.swordsmanHealth,Side.Crossbowman=>settings.crossbowmanHealth,_=>settings.archerHealth};
+            Energy=MaxEnergy=role switch {
+                Side.Elmin=>settings.elminStamina,Side.Lion=>settings.lionStamina,Side.Knight=>settings.knightStamina,Side.Mercenary=>settings.mercenaryStamina,Side.Axeman=>settings.axemanStamina,
+                Side.Huscarl=>settings.huscarlStamina,Side.Swordsman=>settings.swordsmanStamina,Side.Crossbowman=>settings.crossbowmanStamina,_=>settings.archerStamina};
+            Shield=MaxShield=role==Side.Lion?settings.shield*.85f:role==Side.Knight?settings.shield:role==Side.Axeman?settings.shield*.8f:0;
+            Ammo=role switch {Side.Archer=>settings.arrows,Side.Crossbowman=>settings.bolts,_=>0};
+            Bow=DuelRules.Ranged(role);
             Yaw=transform.eulerAngles.y;
             Aim=Facing;
             Body=gameObject.AddComponent<Rigidbody>();
-            Body.mass=role switch {Side.Knight=>104,Side.Mercenary=>91,_=>75};
+            Body.mass=role switch {Side.Elmin=>133,Side.Lion=>94,Side.Knight=>104,Side.Mercenary=>91,Side.Axeman=>97,Side.Huscarl=>85,Side.Swordsman=>78,Side.Crossbowman=>80,_=>75};
             Body.interpolation=RigidbodyInterpolation.Interpolate;
             Body.collisionDetectionMode=CollisionDetectionMode.ContinuousDynamic;
             Body.constraints=RigidbodyConstraints.FreezeRotation;
@@ -83,7 +101,7 @@ namespace KnightVsArcher
                 Part("Thigh",new Vector3(side*.154f,.69f,0),.211f,Region.Leg);
                 Part("Shin",new Vector3(side*.17f,.32f,.029f),.169f,Region.Leg);
             }
-            if(knight) {
+            if(DuelRules.Shielded(role)) {
                 var hull=Model.Shield.gameObject.AddComponent<MeshCollider>();
                 hull.sharedMesh=model.ShieldHull;
                 hull.convex=true;hull.isTrigger=true;
@@ -103,6 +121,23 @@ namespace KnightVsArcher
             if(region!=Region.Leg)upperHitboxes.Add(node.transform);else legs.Add(node.transform);
         }
 
+        public int Momentum {get;private set;}
+        private float chainTime;
+        private int lastHand;
+        internal bool ConnectPunch(Technique move)
+        {
+            if(move==Technique.Bash)return false;
+            int hand=Boxing.Lead(move);
+            bool finish=Momentum==2 && move is Technique.Heavy or Technique.Rising;
+            if(finish){
+                Energy=Mathf.Min(MaxEnergy,Energy+10);
+                Momentum=0;chainTime=0;
+            }else{
+                Momentum=hand==lastHand?1:Mathf.Min(2,Momentum+1);
+                lastHand=hand;chainTime=1.85f;
+            }
+            return finish;
+        }
         public bool Spend(float cost)
         {
             if(Energy<cost){LowEnergyUntil=Time.unscaledTime+.55f;return false;}
@@ -111,9 +146,20 @@ namespace KnightVsArcher
         public void CancelDraw() { Drawing=Nocking=quickRelease=false; Draw=Nock=0; }
         public void Nudge(Vector3 direction,float amount)=>Body.AddForce(DuelRules.Flat(direction).normalized*amount,ForceMode.VelocityChange);
 
+        internal void AnimateGuard(float dt)
+        {
+            if(Side is Side.Huscarl or Side.Swordsman or Side.Elmin){
+                Vector4 goal=GuardWeights(GuardLine);
+                GuardPose=GuardBlend<.02f?goal:Vector4.Lerp(GuardPose,goal,1-Mathf.Exp(-dt*15));
+                ParryPulse=Mathf.Max(0,ParryPulse-dt*4.8f);
+                GuardBlend=Mathf.MoveTowards(GuardBlend,Guard?1:0,dt*(Guard?6.8f:5.4f));
+            }else GuardBlend=Mathf.Lerp(GuardBlend,Guard?1:0,1-Mathf.Exp(-dt*20));
+        }
+
         public void Simulate(Intent intent,float dt,DuelGame match)
         {
             if(Dead) {Death+=dt;return;}
+            if(chainTime>0&&(chainTime-=dt)<=0)Momentum=0;
             Cooldown=Mathf.Max(0,Cooldown-dt); Stagger=Mathf.Max(0,Stagger-dt); Riposte=Mathf.Max(0,Riposte-dt);
             Recoil=Mathf.Max(0,Recoil-dt); Swap=Mathf.Max(0,Swap-dt); Release=Mathf.Max(0,Release-dt);
             DodgeLeft=Mathf.Max(0,DodgeLeft-dt);restDelay=Mathf.Max(0,restDelay-dt);
@@ -161,7 +207,7 @@ namespace KnightVsArcher
                     }
                 }
             }
-            if(canMove&&intent.Swap&&Side==Side.Archer&&!Attack.HasValue&&Swap==0) {
+            if(canMove&&intent.Swap&&DuelRules.Ranged(Side)&&!Attack.HasValue&&Swap==0) {
                 Bow=!Bow;CancelDraw();Nocking=false;Nock=0;Swap=.34f;Cooldown=Mathf.Max(Cooldown,.29f);match.Audio.Play("equip");
             }
             // One press near the end of recovery queues one follow-up, never a chain.
@@ -172,41 +218,42 @@ namespace KnightVsArcher
                 bufferedStrike=intent.Strike;bufferRemaining=.19f;
             }
             guardAge=intent.Guard?guardAge+dt:0;
-            Guard=canMove&&!Attack.HasValue&&intent.Guard&&Energy>3&&(Side==Side.Knight?Shield>0:!Bow);
-            if(canMove&&!Attack.HasValue&&Grounded&&intent.Dodge&&Spend(intent.Sprint?24:Side switch {Side.Knight=>19,Side.Mercenary=>17,_=>15})){
+            Guard=canMove&&!Attack.HasValue&&intent.Guard&&Energy>3&&(DuelRules.Shielded(Side)?Shield>0:!Bow);
+            if(canMove&&!Attack.HasValue&&Grounded&&intent.Dodge&&Spend(intent.Sprint?24:Side switch {Side.Elmin=>18,Side.Lion=>17,Side.Knight=>19,Side.Axeman=>18,Side.Mercenary=>17,Side.Swordsman=>14,_=>15})){
                 Roll=intent.Sprint;
                 DodgeLeft=Roll?.43f:.32f;DodgeAge=0;
                 dodgeVector=intent.Move.sqrMagnitude>.04f?intent.Move.normalized:-Facing;
                 Guard=false;CancelDraw();Nock=0;Nocking=false;
                 match.Fx(Position+Vector3.up*.07f,false,10);match.Audio.Play("step");
             }
-            GuardBlend=Mathf.Lerp(GuardBlend,Guard?1:0,1-Mathf.Exp(-dt*20));
+            AnimateGuard(dt);
             Sprint=!intent.Walk&&canMove&&Grounded&&DodgeLeft==0&&!Attack.HasValue&&!Guard&&intent.Sprint&&!Drawing&&!intent.AimHeld&&intent.Move.sqrMagnitude>.05f&&Energy>10&&!Exhausted;
-            if(jumpBuffer>0&&ledgeGrace>0&&canMove&&DodgeLeft==0&&!Attack.HasValue&&Spend(Side switch {Side.Knight=>12,Side.Mercenary=>10,_=>8})){
-                v.y=Side switch {Side.Knight=>4.05f,Side.Mercenary=>4.41f,_=>4.72f};
+            if(jumpBuffer>0&&ledgeGrace>0&&canMove&&DodgeLeft==0&&!Attack.HasValue&&Spend(Side switch {Side.Knight=>12,Side.Axeman or Side.Lion=>11,Side.Mercenary=>10,_=>8})){
+                v.y=Side switch {Side.Elmin=>4.12f,Side.Knight=>4.05f,Side.Axeman or Side.Lion=>4.20f,Side.Mercenary=>4.41f,Side.Swordsman=>4.70f,_=>4.72f};
                 match.Audio.SurfaceImpact("cloth",Position);
                 Grounded=false;AirVelocity=v.y;ledgeGrace=0;jumpBuffer=0;Land=0;
-                if(Side==Side.Knight){Guard=false;GuardBlend=Mathf.Min(.6f,GuardBlend);}
+                if(DuelRules.Shielded(Side)){Guard=false;GuardBlend=Mathf.Min(.6f,GuardBlend);}
             }
             Aiming=Bow&&canMove&&intent.AimHeld;
             AimBlend=Mathf.Lerp(AimBlend,Bow&&(Aiming||Drawing||Release>.035f)?1:0,1-Mathf.Exp(-dt*(Release>0?6:13)));
             if(canMove&&DodgeLeft==0&&!Attack.HasValue&&Swap==0) {
                 if(Bow) {
+                    bool crossbow=Side==Side.Crossbowman;
                     // An early release finishes nocking for one low-power shot.
                     if(match.Controlled==this&&intent.Release&&!suppressDraw&&(Drawing||intent.Draw))
                         quickRelease=true;
                     bool holding=(intent.Draw||quickRelease)&&!suppressDraw&&Cooldown==0&&Ammo>0&&Energy>3;
                     if(holding){
-                        Drawing=true;Nock=Mathf.Min(1,Nock+dt*5.6f);Nocking=Nock<.999f;
-                        if(!Nocking&&Draw>=1&&Energy>4)Spend(Mathf.Min(Energy-4,dt*5));
-                        if(!Nocking)Draw=Mathf.Min(1,Draw+dt/(Energy<20?1.42f:.91f));
+                        Drawing=true;Nock=Mathf.Min(1,Nock+dt*(crossbow?3.4f:5.6f));Nocking=Nock<.999f;
+                        if(!Nocking&&Draw>=1&&Energy>4)Spend(Mathf.Min(Energy-4,dt*(crossbow?3:5)));
+                        if(!Nocking)Draw=Mathf.Min(1,Draw+dt/(crossbow?1.25f:Energy<20?1.42f:.91f));
                     }
                     bool loose=(quickRelease||intent.Release)&&Draw>.104f;
                     if(!holding||loose){
                         if(loose&&Drawing&&Ammo>0&&Cooldown==0){
                             LastDraw=Draw;
                             match.Loose(this);
-                            Ammo--;Stats.Fired++;Cooldown=.43f;Release=.27f;Spend(Mathf.Min(8,Energy));
+                            Ammo--;Stats.Fired++;Cooldown=crossbow?.95f:.43f;Release=crossbow?.32f:.27f;Spend(Mathf.Min(crossbow?6:8,Energy));
                         }
                         CancelDraw();
                     }
@@ -215,10 +262,12 @@ namespace KnightVsArcher
                     if(!Guard||attempt==Technique.Bash||(Riposte>0&&attempt==Technique.Horizontal))BeginStrike(attempt);
                 }
             }
-            if(Sprint&&!Attack.HasValue) Spend(dt*(Side==Side.Knight?14.5f:13));
+            if(Sprint&&!Attack.HasValue) Spend(dt*(Side switch {Side.Knight=>14.5f,Side.Axeman or Side.Lion=>13.5f,Side.Swordsman=>12.5f,_=>13}));
             if(restDelay==0&&!Drawing&&!Attack.HasValue&&Stagger==0&&Grounded&&DodgeLeft==0)
                 Energy=Mathf.Min(MaxEnergy,Energy+dt*(Guard?3:intent.Move.sqrMagnitude>.05f?14:22)*match.Rules.recovery);
-            float max=Side switch {Side.Knight=>Sprint?5.56f:3.41f,Side.Mercenary=>Sprint?6.0f:3.84f,_=>Sprint?6.55f:4.36f};
+            float max=Side switch {
+                Side.Elmin=>Sprint?6.16f:3.85f,Side.Lion=>Sprint?5.94f:3.78f,Side.Knight=>Sprint?5.56f:3.41f,Side.Axeman=>Sprint?5.75f:3.60f,Side.Mercenary=>Sprint?6.0f:3.84f,
+                Side.Huscarl=>Sprint?6.2f:4f,Side.Swordsman=>Sprint?6.40f:4.20f,_=>Sprint?6.55f:4.36f};
             if(intent.Walk)max=Mathf.Min(max,1.54f);
             if(Exhausted)max*=.82f;
             if(Attack.HasValue)max*=Attack==Technique.Running?.80f:.28f;
@@ -226,7 +275,7 @@ namespace KnightVsArcher
             if(Drawing)max*=.64f;
             else if(Aiming)max*=.77f;
             if(Swap>0)max*=.7f;
-            if(Side==Side.Archer)max*=1-(Bow?.26f:.15f)*Mathf.Max(0,-Vector3.Dot(Facing,intent.Move));
+            if(DuelRules.Ranged(Side))max*=1-(Bow?.26f:.15f)*Mathf.Max(0,-Vector3.Dot(Facing,intent.Move));
             Vector3 desired=Stagger>0?Vector3.zero:intent.Move*max;
             if(DodgeLeft>0){DodgeAge+=dt;desired=dodgeVector*(Roll?7.85f:6.45f)*(.68f+DodgeLeft*1.1f);}
             if(!Grounded&&Stagger==0)desired=Vector3.Lerp(DuelRules.Flat(v),desired,intent.Move.sqrMagnitude>.01f?.50f:.055f);
@@ -265,13 +314,13 @@ namespace KnightVsArcher
 
         private void BeginStrike(Technique requested)
         {
-            if(requested==Technique.Bash&&Side!=Side.Mercenary&&(Side!=Side.Knight||Shield<=0))return;
+            if(requested==Technique.Bash&&(!DuelRules.CanBash(Side)||DuelRules.Shielded(Side)&&Shield<=0))return;
             Technique technique=requested;
             if(technique==Technique.Horizontal) {
                 if(Riposte>0)technique=Technique.Counter;
                 else if(Sprint&&Vector3.Dot(Motion,Facing)>2.1f)technique=Technique.Running;
             }
-            if(technique==Technique.Heavy&&Side==Side.Archer)technique=Technique.Diagonal;
+            if(technique==Technique.Heavy&&DuelRules.Ranged(Side))technique=Technique.Diagonal;
             if(!Spend(DuelRules.Move(Side,technique).Cost))return;
             if(technique!=Technique.Running)Sprint=false;
             Braced=false;Feinting=false;Attack=technique;AttackTime=0;startYaw=AttackYaw=Yaw;AttackSpent=false;Guard=false;Riposte=0;
@@ -296,12 +345,19 @@ namespace KnightVsArcher
                 PollaxePose.Sample(this,time).Edge(Attack,out hand,out tip);
                 return;
             }
+            if(Side==Side.Elmin){
+                var move=Attack??Technique.Horizontal;
+                var q=Quaternion.Euler(0,Attack.HasValue?AttackYaw:Yaw,0);
+                tip=Position+q*Boxing.Hand(this,Boxing.Lead(move),time,0);
+                hand=tip-q*Vector3.forward*.14f;
+                return;
+            }
             float yaw=Attack.HasValue?AttackYaw:Yaw;
             Vector3 face=DuelRules.Axis(yaw), right=Vector3.Cross(Vector3.up,face);
             hand=Position+right*.36f+face*.26f+Vector3.up*(Guard?.95f:1.11f);
             tip=hand+face*.64f+right*.26f+Vector3.up*(Guard?.50f:-.34f);
             if(!(Attack is Technique technique)){
-                if(Side==Side.Archer&&GuardBlend>.01f){
+                if(!DuelRules.Shielded(Side)&&GuardBlend>.01f){
                     hand+=Vector3.up*.22f*GuardBlend;
                     Vector3 guard=GuardLine switch {Line.Up=>Vector3.up*.63f-right*.32f,Line.Down=>-Vector3.up*.51f-right*.49f,
                         Line.Right=>right*.34f+Vector3.up*.59f,_=>-right*.62f+Vector3.up*.28f};
@@ -312,7 +368,7 @@ namespace KnightVsArcher
             Strike a=DuelRules.Move(Side,technique);
             float phase=Mathf.Clamp01((time-a.Wind)/a.Active);
             float blend=Mathf.Min(Mathf.SmoothStep(0,1,time/a.Wind),1-Mathf.SmoothStep(0,1,(time-a.Wind-a.Active)/a.Recovery));
-            float range=(a.Poke?Mathf.Lerp(.83f,a.Reach,Mathf.Sin(phase*Mathf.PI*.85f)):a.Reach)*(Side==Side.Archer?.79f:1);
+            float range=(a.Poke?Mathf.Lerp(.83f,a.Reach,Mathf.Sin(phase*Mathf.PI*.85f)):a.Reach)*(DuelRules.Ranged(Side)?.79f:1);
             float height=Mathf.Lerp(a.StartY,a.EndY,phase);
             float arc=a.Poke?phase:Mathf.SmoothStep(0,1,phase);
             Vector3 sweep=DuelRules.Axis(yaw+Mathf.Lerp(a.StartAngle,a.EndAngle,arc));
@@ -355,7 +411,7 @@ namespace KnightVsArcher
         public int Hurt(float amount,Vector3 from,float force,bool friendly)
         {
             int dealt=Mathf.RoundToInt(Mathf.Min(Health,Mathf.Max(1,amount)));
-            Health-=dealt;
+            Health-=dealt;Momentum=0;chainTime=0;
             if(Health<=0&&friendly)Health=MaxHealth;
             // A committed Mercenary can absorb one light interruption per swing.
             // Damage still applies and the brace consumes stamina.

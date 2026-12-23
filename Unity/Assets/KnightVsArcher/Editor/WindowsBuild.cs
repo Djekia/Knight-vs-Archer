@@ -12,6 +12,9 @@ namespace KnightVsArcher
     {
         const string root="Assets/KnightVsArcher";
         const string scenePath=root+"/Scenes/Duel.unity";
+        // The one place a release version is typed. It names the build folder and
+        // reaches the game through Player Settings.
+        const string version="1.9.6";
 
         [MenuItem("Knight vs Archer/Prepare main scene")]
         public static void Prepare()
@@ -19,6 +22,8 @@ namespace KnightVsArcher
             Directory.CreateDirectory(root+"/Scenes");
             Directory.CreateDirectory(root+"/Resources");
             ResourceMaterial("DuelStandard","Standard");
+            PrepareLion();
+            PrepareHuscarl();
             ResourceMaterial("DuelSky","Skybox/Procedural");
             ResourceMaterial("DuelParticles","Particles/Standard Unlit");
             if(!File.Exists(scenePath)){
@@ -49,7 +54,7 @@ namespace KnightVsArcher
             }
             PrepareImpact("SwordMetal.mp3");
             PrepareImpact("PollaxeHit.wav");
-            PlayerSettings.bundleVersion="1.6.1";
+            PlayerSettings.bundleVersion=version;
             PlayerSettings.defaultScreenWidth=1280;
             PlayerSettings.defaultScreenHeight=800;
             PlayerSettings.fullScreenMode=FullScreenMode.Windowed;
@@ -64,7 +69,7 @@ namespace KnightVsArcher
         public static void Build()
         {
             Prepare();
-            const string folder="Builds/Windows-1.6.1";
+            string folder="Builds/Windows-"+version;
             Directory.CreateDirectory(folder);
             BuildReport report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{
                 scenes=new[]{scenePath},target=BuildTarget.StandaloneWindows64,
@@ -74,6 +79,69 @@ namespace KnightVsArcher
                 throw new InvalidOperationException($"Windows build {report.summary.result}. Errors {report.summary.totalErrors}.");
             File.Copy("Music Credits.txt",folder+"/Music Credits.txt",true);
             Debug.Log($"KVA Windows build passed. Files {report.summary.totalSize} bytes, elapsed {report.summary.totalTime}.");
+        }
+
+        private static void PrepareHuscarl()
+        {
+            const string folder=root+"/Resources/Characters/Huscarl/";
+            var model=AssetDatabase.LoadAssetAtPath<GameObject>(root+"/Resources/Characters/Huscarl_Company.fbx");
+            foreach(var src in model.GetComponentInChildren<SkinnedMeshRenderer>().sharedMaterials){
+                string key=src.name;
+                string path=folder+key+".mat";
+                var mat=AssetDatabase.LoadAssetAtPath<Material>(path);
+                if(!mat){
+                    mat=new Material(Shader.Find("Standard"));
+                    AssetDatabase.CreateAsset(mat,path);
+                }
+                string texture=folder+(key=="steel_dark"?"steel_polished":key);
+                mat.mainTexture=AssetDatabase.LoadAssetAtPath<Texture2D>(texture+"_albedo.png");
+                mat.color=key switch {
+                    "steel_dark"=>new Color(.48f,.47f,.45f),
+                    "skin"=>new Color(.78f,.55f,.39f),
+                    "hair_beard"=>new Color(.24f,.15f,.09f),
+                    "trousers_dark"=>new Color(.23f,.22f,.19f),
+                    "leg_wraps"=>new Color(.50f,.45f,.34f),
+                    _=>mat.mainTexture?Color.white:src.color};
+                bool metallic=key.StartsWith("brass")||key.StartsWith("steel")||key=="helmet_perf";
+                mat.SetFloat("_Metallic",metallic?.74f:0);
+                mat.SetFloat("_Glossiness",metallic?.59f:key.StartsWith("leather")?.32f:.19f);
+                var normal=texture+"_normal.png";
+                if(AssetImporter.GetAtPath(normal) is TextureImporter importer){
+                    if(importer.textureType!=TextureImporterType.NormalMap){
+                        importer.textureType=TextureImporterType.NormalMap;importer.SaveAndReimport();
+                    }
+                    mat.SetTexture("_BumpMap",AssetDatabase.LoadAssetAtPath<Texture2D>(normal));
+                    mat.SetFloat("_BumpScale",.65f);mat.EnableKeyword("_NORMALMAP");
+                }
+                EditorUtility.SetDirty(mat);
+            }
+        }
+
+        private static void PrepareLion()
+        {
+            const string folder=root+"/Resources/Characters/";
+            var prefab=AssetDatabase.LoadAssetAtPath<GameObject>(folder+"Lion_Company.fbx");
+            if(!prefab||!prefab.GetComponentInChildren<SkinnedMeshRenderer>())throw new InvalidOperationException("Missing Lion Knight rig");
+            Texture2D Map(string name,bool normal=false,bool color=false){
+                string path=folder+name+".png";
+                var importer=(TextureImporter)AssetImporter.GetAtPath(path);
+                var type=normal?TextureImporterType.NormalMap:TextureImporterType.Default;
+                if(importer.textureType!=type||importer.sRGBTexture!=color){
+                    importer.textureType=type;importer.sRGBTexture=color;importer.SaveAndReimport();
+                }
+                return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            }
+            var m=AssetDatabase.LoadAssetAtPath<Material>(folder+"LionPlate.mat");
+            if(!m){
+                m=new Material(Shader.Find("Standard"));
+                AssetDatabase.CreateAsset(m,folder+"LionPlate.mat");
+            }
+            m.mainTexture=Map("LionCloth",color:true);
+            m.SetTexture("_BumpMap",Map("LionRelief",normal:true));
+            m.SetTexture("_MetallicGlossMap",Map("LionSteel"));
+            m.SetFloat("_GlossMapScale",.83f);m.SetFloat("_BumpScale",.7f);
+            m.EnableKeyword("_NORMALMAP");m.EnableKeyword("_METALLICGLOSSMAP");
+            EditorUtility.SetDirty(m);AssetDatabase.SaveAssets();
         }
 
         private static void PrepareImpact(string file)

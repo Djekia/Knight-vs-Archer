@@ -4,8 +4,117 @@ tags: [knight-vs-archer, changelog]
 
 # Knight vs Archer changelog
 
-## Unreleased
+## 1.9.6 - 2026-12-14
 
+- Blocked entry into the round corner towers in Castle Courtyard and Ashen Ruins.
+- Stabilized wall and stage lighting and softened torch brightness.
+- Rebuilt the Huscarl's boots with closed uppers and soles.
+- Added fluted breastplate details, helmet trim and embroidered cape heraldry to the original Knight.
+- Gave the Archer green hose and laced russet boots. The Crossbowman now wears gathered indigo trousers and taller dark boots with brass fasteners.
+
+## 1.9.5 - 2026-12-13
+
+- Added the Huscarl as a playable mercenary and AI opponent. He carries a falchion, wears a helmet and leather armor, and starts with 115 health and 115 stamina.
+- Added a four-stage Huscarl Gauntlet and separate health and stamina sliders.
+
+## 1.9.4 - 2026-12-13
+
+- Rebuilt the Lion Knight's gauntlet and linked wrist rotation to the sword during attacks and movement.
+- Slimmed the shield, matched its collision shape to the curved face, and painted it with the tabard's lion.
+
+## 1.9.3 - 2026-12-13
+
+- Added 5 meters of starting separation to every Gauntlet stage. The four starting distances are now 10, 20, 15 and 13 meters.
+- Added the Lion Knight as a separate fighter and opponent with a falchion, heater shield and his own health and stamina settings. The original Knight is still available.
+
+## 1.9.2 - 2026-12-13
+
+- Embedded arrows and bolts now follow the struck body part through movement, death and replay for both fighters.
+- Refined Elmin's shirted model in Blender using the new portraits. Updated his eyes, brow, nose, jaw, expression and stubble.
+
+## 1.9.1 - 2026-12-13
+
+- Reshaped Elmin's face using the supplied portraits. His palms now flow into his wrists and each curled finger has a continuous surface.
+- Raised Elmin's default health from 150 to 180. Older saves at 150 migrate to 180. Other health settings carry over.
+- Removed Field guide and Train as from the battle pause panel. The main menu still has the guide and fighter selection.
+
+## 1.9.0 - 2026-12-13
+
+- Added Elmin in his black athletic shirt as a playable fighter and AI rival. His 53-bone rig uses clenched hands and a staggered stance.
+- Added eleven unarmed attacks, directional guards, a stamina-draining body shot, a shield shove and a two-hit Momentum chain. The HUD shows when a finisher is ready.
+- Added health and stamina sliders for Elmin, a field guide entry and dedicated impact audio.
+
+## 1.8.0 – 2026-12-13
+
+- Gave the bard 50 HP and a seated collapse. A fallen bard stops playing until the next round. Hitting him does not affect duel scores.
+- Replaced the rigid fall with animated knee, hip, shoulder and head movement for all six fighters. The end camera follows the fall.
+- Added separate victory and defeat calls and a landing sound.
+
+## 1.7.10 – 2026-12-13
+
+- Added Reset to defaults to every settings tab with a confirmation screen. It restores all five tabs, including keybindings, while preserving match history and Gauntlet records.
+- Fixed the hint overlapping the keybinding reset button.
+
+## 1.7.9 – 2026-12-13
+
+- Replaced click-to-cycle values in Battle, Graphics, Camera and Audio with horizontal sliders. Drag, scroll or use the arrow keys to adjust values in either direction.
+- Added 1% volume steps and kept switches and category choices as buttons. Scroll over a label to move down a long settings page.
+
+## 1.7.8 – 2026-12-13
+
+- Restored VSync by default with a 60 FPS target. Switch it off in Settings → Graphics to use a manual FPS cap.
+- Kept the last manual cap when VSync is on. Older settings pick up the new VSync default automatically.
+
+## 1.7.7 – 2026-12-13
+
+- Added Windowed, Fullscreen (exclusive) and Borderless fullscreen to Settings → Graphics. Switching back to Windowed restores the previous size within the display bounds.
+- Added 15, 30, 60, 120 and Unlimited FPS choices. The default is 120 FPS. Disabled forced VSync so the selected limit can take effect.
+- Raised the bard's music volume by up to 32% within 3.5 metres of the stage. The boost fades out by 10 metres.
+
+## 1.7.6 – 2026-12-13
+
+- Added a seated bard by the eastern boundary of all four arenas. A lantern lights his rug and wooden stage.
+- Reworked his face, hair and costume. Animated both hands, individual fingers, foot tapping, head turns, blinking and feather movement.
+- Timed the performance to Frank Schröter’s existing recording of Medieval Story. The mix becomes directional near the stage and still follows the music slider.
+- Added a bard placement and animation check to each Gauntlet stage.
+
+## 1.7.5 – 2026-12-12
+
+- Added a small crimson shield with a raised gold cross and beveled rim to the Knight's breastplate. The badge uses the same colors as his shield and follows the chest bone.
+- Added full-length and chest portraits of the Knight to the Unity gallery.
+- The smoke suite now runs inside the editor through **Knight vs Archer → Run smoke test**, without a player build; batchmode exits 0 on a pass and 3 on a failure.
+- The release version is typed once in `Editor/WindowsBuild.cs`: it names the build folder and reaches the game through Player Settings, so the field guide label follows automatically.
+
+## 1.7.4 – 2026-12-12
+
+- Fixed the Swordsman's bent right wrist at rest and while running. Reshaped the glove, raised the resting grip and reduced the swing of the right arm.
+- Stabilized hand rotation during thrusts and guard changes. Added checks for wrist bend, abrupt rotation and grip alignment while moving, changing speed, guarding and attacking.
+- Adjusted the lower tunic to follow the thighs during a sprint.
+
+## 1.7.3 – 2026-12-12
+
+- Updated the axe silhouette and finish. The Axeman rests it over his shoulder and brings it forward while running or guarding.
+- Simplified the Swordsman’s falchion, updated its idle and swing poses, and added hand, elbow and torso motion to the four guards. Replays now preserve guard direction and parry reactions.
+- Added a sun badge to the Mercenary’s brigandine, bright knee borders, greave details and small metallic accents on the boots. Kept the existing rig and animation clips.
+- Added tests for guard motion, hand placement, recovery and valid axe geometry.
+
+## 1.7.2 – 2026-12-12
+
+- Replaced the Swordsman’s plate and helmet with light quilted armour, a short cloak and leather trim. Kept existing combat stats.
+- Closed the sword and axe hands around their grips. Updated elbow and wrist poses and added five sampled Swordsman grip tests.
+- Rebuilt the Axeman’s axe with a curved silver border, blued face, brass decoration and wrapped handle.
+
+## 1.7.1 – 2026-12-12
+
+- Replaced the Axeman, Swordsman and Crossbowman primitive bodies with skinned models. Each has distinct headgear, armour, clothing and footwear.
+- Rebuilt the Archer’s face and hair, lowered the scarf and added hood stitching, a leaf brooch and layered boots. Updated the hand targets for all four models.
+- Added editable Blender scenes, an in-game portrait capture mode and checks for a live skinned mesh on every fighter.
+
+## 1.7.0 – 2026-12-12
+
+- Added three fighters. The Axeman carries a bearded axe and a round shield, the Swordsman a falchion and no shield, and the Crossbowman spans a crossbow that fires a flat, armour-piercing bolt. Each can be selected, faced as an opponent and met in Gauntlet runs.
+- Added a starting bolt count and health and stamina settings for the new fighters under Settings → Battle. Results count arrows and bolts together.
+- Extended the native checks to cover the six-fighter roster, the full opponent table, the new move sets, the falchion parry and the crossbow's span and bolt.
 - Tracked the model sources the notes and build steps depend on: `Model Preview/rig_archer.py`, `Model Preview/Archer Generated/` (generators, blends, exports, previews) and `Model Preview/Mercenary.blend` with its reference renders. Local shortcuts (`*.lnk`) are ignored.
 
 ## 1.6.1 – 2026-12-12
