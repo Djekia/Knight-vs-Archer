@@ -375,7 +375,9 @@ namespace KnightVsArcher
             for(int i=0;i<2;i++){
                 float x=i==0?-3.1f:3.1f;
                 Vector3 p=Site(side,x,2.1f,Limit-.58f);
-                Put(log,iron,p-Vector3.up*.44f,new Vector3(.082f,.81f,.082f),yaw,0,8);
+                // Floor-standing brazier: a stone foot carries the shaft from the ground up to the bowl.
+                Put(boulder,stones[4],p-Vector3.up*2.02f,new Vector3(.36f,.18f,.32f),yaw);
+                Put(log,iron,p-Vector3.up*1.04f,new Vector3(.078f,2.02f,.078f),yaw,0,3);
                 Put(boulder,iron,p,new Vector3(.29f,.16f,.24f),yaw);
                 var ember=Own("Ember",0xff9935,.08f);
                 ember.EnableKeyword("_EMISSION");ember.SetColor("_EmissionColor",Hex(0xff7e2e)*1.25f);
@@ -525,17 +527,29 @@ namespace KnightVsArcher
             precipitation=obj.gameObject.AddComponent<ParticleSystem>();
             precipitation.Stop();
             var main=precipitation.main;
-            main.startLifetime=rain?1.27f:5.3f;main.startSpeed=rain?12:1.4f;main.startSize=rain?.031f:.047f;
-            main.startColor=rain?new Color(.62f,.76f,.8f,.54f):new Color(.68f,.55f,.45f,.41f);
-            main.simulationSpace=ParticleSystemSimulationSpace.World;main.maxParticles=950;
-            var emission=precipitation.emission;emission.rateOverTime=(rain?420:35)*s.particles;
+            main.startLifetime=rain?new ParticleSystem.MinMaxCurve(1.05f,1.38f):new ParticleSystem.MinMaxCurve(4.6f,7.8f);
+            main.startSpeed=rain?new ParticleSystem.MinMaxCurve(11.5f,13.2f):new ParticleSystem.MinMaxCurve(.55f,1.75f);
+            main.startSize=rain?new ParticleSystem.MinMaxCurve(.024f,.042f):new ParticleSystem.MinMaxCurve(.06f,.135f);
+            main.startColor=rain?new Color(.62f,.76f,.8f,.46f):new Color(.68f,.55f,.45f,.52f);
+            if(!rain)main.startRotation=new ParticleSystem.MinMaxCurve(0,Mathf.PI*2);
+            main.simulationSpace=ParticleSystemSimulationSpace.World;main.maxParticles=rain?950:720;
+            var emission=precipitation.emission;emission.rateOverTime=(rain?420:42)*s.particles;
             var shape=precipitation.shape;shape.shapeType=ParticleSystemShapeType.Box;shape.scale=new Vector3(Limit*2,1,Limit*2);
             obj.localRotation=Quaternion.Euler(101,0,0);
+            var fade=precipitation.colorOverLifetime;fade.enabled=true;
+            var keys=new Gradient();
+            keys.SetKeys(new[]{new GradientColorKey(Color.white,0),new GradientColorKey(Color.white,1)},
+                new[]{new GradientAlphaKey(0,0),new GradientAlphaKey(1,.16f),new GradientAlphaKey(.9f,.76f),new GradientAlphaKey(0,1)});
+            fade.color=new ParticleSystem.MinMaxGradient(keys);
+            var spin=precipitation.rotationOverLifetime;spin.enabled=!rain;
+            if(!rain)spin.z=new ParticleSystem.MinMaxCurve(-1.1f,1.1f);
+            var swirl=precipitation.noise;swirl.enabled=true;swirl.strength=rain?.15f:.62f;swirl.frequency=.24f;swirl.scrollSpeed=.32f;swirl.damping=true;swirl.quality=ParticleSystemNoiseQuality.Low;
             var renderer=obj.GetComponent<ParticleSystemRenderer>();
-            var particle=Resources.Load<Material>("DuelParticles");
+            var particle=DuelFx.Material??Resources.Load<Material>("DuelParticles");
             if(particle)renderer.sharedMaterial=particle;
             renderer.renderMode=rain?ParticleSystemRenderMode.Stretch:ParticleSystemRenderMode.Billboard;renderer.lengthScale=rain?6:1;
             precipitation.Play();
+            if(!rain)precipitation.Simulate(5.5f,true,false);
         }
         public void Tick(float time)
         {

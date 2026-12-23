@@ -10,7 +10,7 @@ Select Lion Knight in the bottom-right fighter slot. He has 150 health, 110 stam
 
 ## Elmin
 
-Select Elmin in the bottom row. At default settings he has 180 health and 115 stamina. He has no armor or shield. Get inside the opponent's reach before throwing a punch.
+Select Elmin in the bottom row. At default settings he has 190 health and 115 stamina. He has no armor or shield. Get inside the opponent's reach before throwing a punch.
 
 - Choose left or right and click for hooks, up for an overhand or down for an uppercut. Hold right mouse and match the incoming direction to guard. Click after a parry for a check hook. Sprint forward and click for a rush.
 - 1 throws an overhand, 2 lands a body shot that drains 8 stamina, 3 throws a cross, 4 throws a haymaker and 5 jabs. F performs a two-handed shove.
@@ -18,21 +18,21 @@ Select Elmin in the bottom row. At default settings he has 180 health and 115 st
 
 ## Fighter stats and damage spread
 
-Every landed blow rolls within ±10% of its listed damage. The defaults below are the 2.0.0 balance values; all health and stamina values can be changed in Settings → Battle. Armor reduces damage to that body part (head / torso / arm / leg). Shield strength is a share of the Shield slider.
+Every landed blow rolls within ±10% of its listed damage. The defaults below are the 2.0.1 balance values; all health and stamina values can be changed in Settings → Battle. Armor reduces damage to that body part (head / torso / arm / leg). Shield strength is a share of the Shield slider.
 
 | Fighter | Health | Stamina | Shield | Armor H/T/A/L | Sprint / run (m/s) | Feel |
 | --- | --- | --- | --- | --- | --- | --- |
 | Knight | 150 | 110 | 100% | .51/.48/.29/.33 | 5.74 / 3.52 | Balanced longsword; the best thrust and riposte of the swords. |
 | Lion Knight | 150 | 110 | 90% | .50/.44/.28/.32 | 5.90 / 3.74 | Heavy falchion: the hardest-hitting sword table, with a slightly shorter thrust. |
-| Axeman | 140 | 120 | 80% | .42/.36/.24/.28 | 5.90 / 3.62 | Short reach, heavy axe heads, strong overhead chop and heavy cut. |
-| Mercenary | 115 | 105 | none | .44/.36/.24/.29 | 6.00 / 3.82 | Longest reach (pollaxe) and heaviest blows; braces one light hit for 9 stamina. |
-| Huscarl | 125 | 115 | none | .39/.20/.16/.12 | 6.10 / 3.95 | Heavy falchion: longer and harder than the Swordsman, slower to recover. |
+| Axeman | 150 | 120 | 80% | .42/.36/.24/.28 | 5.90 / 3.62 | Short reach, heavy axe heads, strong overhead chop and heavy cut. |
+| Mercenary | 120 | 105 | none | .44/.36/.24/.29 | 6.00 / 3.82 | Longest reach (pollaxe) and heaviest blows; braces one light hit for 9 stamina. |
+| Huscarl | 130 | 115 | none | .39/.20/.16/.12 | 6.10 / 3.95 | Heavy falchion: longer and harder than the Swordsman, slower to recover. |
 | Swordsman | 100 | 120 | none | .12/.22/.12/.14 | 6.40 / 4.20 | Fastest melee cuts, cheapest swings, lowest damage per hit. |
-| Elmin | 180 | 115 | none | none | 6.20 / 3.90 | Bare-knuckle brawler with 180 health, no armor and Momentum chains. |
+| Elmin | 190 | 115 | none | none | 6.20 / 3.90 | Bare-knuckle brawler with 190 health, no armor and Momentum chains. |
 | Archer | 110 | 120 | none | .09/.19/.10/.12 | 6.55 / 4.36 | Quickest fighter; longbow at range, weak sidearm in a clinch (65% melee). |
 | Crossbowman | 110 | 100 | none | .16/.30/.14/.16 | 6.30 / 4.12 | Slow span, flat armour-piercing bolt; the better swordsman of the two ranged hands (80% melee). |
 
-Shielded heavies beat archers, archers beat the unshielded swordsmen, the pollaxe out-reaches the falchion and the Swordsman out-cuts the Huscarl. Existing saves keep custom values; settings still equal to a pre-2.0.0 default move to the new default.
+Shielded heavies beat archers, archers beat the unshielded swordsmen, the pollaxe out-reaches the falchion and the Swordsman out-cuts the Huscarl. Existing saves keep custom values; settings still equal to a pre-2.0.1 default move to the new default.
 
 ## Court bard and round endings
 
@@ -133,7 +133,7 @@ The checks run on the project's compiled scripts inside the editor, so no player
 & 'C:\Program Files\Unity\Hub\Editor\6000.6.8f1\Editor\Unity.exe' -batchmode -nographics -projectPath . -executeMethod KnightVsArcher.SmokeTest.Run -logFile "$env:TEMP\kva-editor-smoke.log"
 ```
 
-The test covers all nine fighters (including the Archer's generated skinned rig), pollaxe active frames and parries, selectable opponents, jumping, bow draw and release, the Axeman's shield block, the Swordsman's parry, the crossbow's span and bolt damage, the wind-up telegraph poses, the resting stance in every direction, the Knight's palm-to-grip fit and wrist follow, the AI's wind-up guard read, the ±10% damage spread, the 2.0.0 save migration, AI combat, results, and replay. It reports pass or failure to the log, ends in `KVA native smoke: PASS`, and exits with code 0, or 3 when a check fails or the run stalls.
+The test covers all nine fighters (including the Archer's generated skinned rig), pollaxe active frames and parries, selectable opponents, jumping, bow draw and release, the Axeman's shield block, the Swordsman's parry, the crossbow's span and bolt damage, the wind-up telegraph poses, the resting stance in every direction, the Knight's palm-to-grip fit and wrist follow, the AI's wind-up guard read, the ±10% damage spread, the 2.0.0 and 2.0.1 save migrations, AI combat, results, and replay. It reports pass or failure to the log, ends in `KVA native smoke: PASS`, and exits with code 0, or 3 when a check fails or the run stalls.
 
 To check a finished build instead, run its player with the same checks. The newest `Windows-*` folder is the current build:
 
@@ -143,4 +143,4 @@ $build = Get-ChildItem '.\Builds' -Directory -Filter 'Windows-*' | Sort-Object {
 ```
 
 
-Use `-batchmode -nographics -kva-balance` for 72 seeded AI matches across all venues and standard starting distances. Add `-kva-lion` (84 matches) or `-kva-elmin` (72 matches) for those rosters, or `-kva-matrix` for the full round robin (570 matches: every ordered melee pairing plus both archers). The simulation uses 100 physics steps per second and a 55-second match clock. Use `-kva-gallery` for rendered screenshots, `-kva-gallery -kva-stance` for each melee fighter's resting pose in all four directions (`kva-stance` in the system temporary folder, 760x900 per image) or `-kva-gallery -kva-motion` for a 168-frame side view of the three live rigs under the system temporary folder.
+Use `-batchmode -nographics -kva-balance` for 72 seeded AI matches across all venues and standard starting distances. Add `-kva-lion` (84 matches) or `-kva-elmin` (72 matches) for those rosters, or `-kva-matrix` for the full round robin (570 matches: every ordered melee pairing plus both archers). The simulation uses 100 physics steps per second and a 55-second match clock. Use `-kva-gallery` for rendered screenshots, `-kva-gallery -kva-ui` for Elmin's first-person hands looking left and right plus the pause panel, `-kva-gallery -kva-stance` for each melee fighter's resting pose in all four directions (`kva-stance` in the system temporary folder, 760x900 per image) or `-kva-gallery -kva-motion` for a 168-frame side view of the three live rigs under the system temporary folder.

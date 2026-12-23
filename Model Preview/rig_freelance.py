@@ -21,7 +21,8 @@ def chain(names,points,parent=None,side=1,suf=''):
   parent=b.name
 chain('Root Pelvis Spine Chest Neck Head Plume',[(0,0,.02),(0,0,.95),(0,0,1.12),(0,0,1.28),(0,0,1.52),(0,0,1.594),(0,0,1.82),(0,0,1.88)])
 for sign,suf in [(1,'_L'),(-1,'_R')]:
- points=[(.04,0,1.43),(.22,0,1.425),(.28,.008,1.147),(.255,-.043,.917),(.26,-.068,.80)] if sign>0 else [(.04,0,1.43),(.222,0,1.43),(.32,-.063,1.145),(.158,-.216,1.036),(.080,-.29,.99)]
+ # The left hand stays as authored: fingers hang straight along the forearm from the wrist.
+ points=[(.04,0,1.43),(.22,0,1.425),(.28,.008,1.147),(.255,-.043,.917),(.2638,-.0474,.7469)] if sign>0 else [(.04,0,1.43),(.222,0,1.43),(.32,-.063,1.145),(.158,-.216,1.036),(.080,-.29,.99)]
  chain('Clavicle UpperArm Forearm Hand',points,'Chest',sign,suf)
  chain('Thigh Shin Foot Toe',[(.119,0,.946),(.12,-.015,.494),(.123,.01,.106),(.123,-.119,.045),(.123,-.19,.04)],'Pelvis',sign,suf)
 bpy.ops.object.mode_set(mode='OBJECT')
@@ -109,8 +110,6 @@ for obj in meshes:
    v.co.x*=1.085;v.co.y*=1.055;v.co.z-=.012
    w={'Head':1}
   elif n=='LeftHand':
-   t=max(0,.838-z);a=t*13
-   v.co.x-=.073*(1-math.cos(a));v.co.z+=t-.073*math.sin(a)
    w={'Hand_L':1}
   elif n=='SeaxScabbard':
    v.co.x=-.208+(X+.168)*.37;v.co.z-=.51*(x-.168)

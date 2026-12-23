@@ -381,18 +381,21 @@ namespace KnightVsArcher
             var oldDefaults=DuelSettings.FromSaved("{\"elminHealth\":150}");
             var oldCustom=DuelSettings.FromSaved("{\"elminHealth\":210}");
             var custom=new DuelSettings{elminHealth=150};
-            if(!Check(oldDefaults.elminHealth==180&&oldCustom.elminHealth==210&&
+            if(!Check(oldDefaults.elminHealth==190&&oldCustom.elminHealth==210&&
                 DuelSettings.FromSaved(JsonUtility.ToJson(custom)).elminHealth==150,"Elmin default migration preserves custom health"))yield break;
             custom.RestoreDefaults();
-            if(!Check(custom.elminHealth==180&&custom.knightHealth==150,"Reset gives only Elmin 180 HP"))yield break;
+            if(!Check(custom.elminHealth==190&&custom.knightHealth==150,"Reset gives only Elmin 190 HP"))yield break;
             var rebalanced=DuelSettings.FromSaved("{\"knightStamina\":100,\"swordsmanHealth\":105,\"swordsmanStamina\":125,\"huscarlHealth\":115,\"lionHealth\":135,\"lionStamina\":112,\"mercenaryHealth\":125,\"mercenaryStamina\":115,\"archerHealth\":100,\"crossbowmanHealth\":95,\"crossbowmanStamina\":105,\"axemanHealth\":130,\"axemanStamina\":110}");
             var kept=DuelSettings.FromSaved("{\"lionHealth\":155,\"elminStamina\":160}");
             if(!Check(rebalanced.knightStamina==110&&rebalanced.swordsmanHealth==100&&rebalanced.swordsmanStamina==120&&
-                rebalanced.huscarlHealth==125&&rebalanced.lionHealth==150&&rebalanced.lionStamina==110&&
-                rebalanced.mercenaryHealth==115&&rebalanced.mercenaryStamina==105&&rebalanced.archerHealth==110&&
-                rebalanced.crossbowmanHealth==110&&rebalanced.crossbowmanStamina==100&&rebalanced.axemanHealth==140&&rebalanced.axemanStamina==120&&
+                rebalanced.huscarlHealth==130&&rebalanced.lionHealth==150&&rebalanced.lionStamina==110&&
+                rebalanced.mercenaryHealth==120&&rebalanced.mercenaryStamina==105&&rebalanced.archerHealth==110&&
+                rebalanced.crossbowmanHealth==110&&rebalanced.crossbowmanStamina==100&&rebalanced.axemanHealth==150&&rebalanced.axemanStamina==120&&
                 kept.lionHealth==155&&kept.elminStamina==160,
                 "2.0.0 rebalance migrates saved defaults and keeps custom values"))yield break;
+            var healthPass=DuelSettings.FromSaved("{\"healthVersion\":2,\"elminHealth\":180,\"mercenaryHealth\":115,\"huscarlHealth\":125,\"axemanHealth\":140,\"knightHealth\":175}");
+            if(!Check(healthPass.elminHealth==190&&healthPass.mercenaryHealth==120&&healthPass.huscarlHealth==130&&healthPass.axemanHealth==150&&healthPass.knightHealth==175,
+                "2.0.1 health pass migrates 2.0.0 defaults and keeps custom health"))yield break;
             float spreadLow=2,spreadHigh=0,spreadSum=0;
             for(int i=0;i<4000;i++){float v=DuelRules.Variance();spreadLow=Mathf.Min(spreadLow,v);spreadHigh=Mathf.Max(spreadHigh,v);spreadSum+=v;}
             if(!Check(spreadLow>=.9f&&spreadHigh<=1.1f&&spreadHigh-spreadLow>.185f&&Mathf.Abs(spreadSum/4000-1)<.02f,
@@ -706,12 +709,12 @@ namespace KnightVsArcher
             var huscarl=g.Controlled;
             if(!Check(huscarl.Model.RigBones>=23&&huscarl.Model.RigMeshes==1,
                 $"Huscarl rig {huscarl.Model.RigBones} nodes, {huscarl.Model.RigMeshes} meshes"))yield break;
-            if(!Check(huscarl.Health==125&&huscarl.Energy==115,$"Huscarl HP {huscarl.Health}, stamina {huscarl.Energy}"))yield break;
+            if(!Check(huscarl.Health==130&&huscarl.Energy==115,$"Huscarl HP {huscarl.Health}, stamina {huscarl.Energy}"))yield break;
             if(!Check(Resources.Load<Material>("Characters/Huscarl/wool_olive")&&Resources.Load<Texture2D>("Characters/Huscarl/wool_olive_albedo"),
                 "Huscarl packaged wool material and texture")||!GripStudy(huscarl))yield break;
             g.StartDuel(Side.Elmin,true);
             var boxer=g.Controlled;
-            if(!Check(boxer.Health==180&&boxer.MaxHealth==180,"Elmin starts with 180 HP"))yield break;
+            if(!Check(boxer.Health==190&&boxer.MaxHealth==190,"Elmin starts with 190 HP"))yield break;
             if(!Check(boxer.Model.RigBones>=53&&boxer.Model.RigMeshes==1&&boxer.Shield==0&&!boxer.Bow&&boxer.Model.DisplayWeapon==null,"Elmin uses one unarmed skinned rig with digits"))yield break;
             boxer.Model.Pose(boxer,true,0);
             var skin=boxer.GetComponentInChildren<SkinnedMeshRenderer>();

@@ -9,9 +9,10 @@ namespace KnightVsArcher
     {
         private readonly DuelGame game;
         private DuelSettings S=>game.Settings;
-        private readonly Texture2D shade,vignette;
+        private readonly Texture2D shade,vignette,menuVignette,topFade,bottomFade;
+        private readonly Texture2D goldBase,goldOver,darkBase,darkOver,cardSel,cardHover,tabActive,panelGrad,hudPlate,diamond;
         private GUIStyle sliderValue,title,display,body,muted,button,solid,center,bigCenter,small,tags,hudName,choice,hudText,hudTitle;
-        private Texture2D dark,hover,gold,bright;
+        private GUIStyle buttonText,buttonPrimary,buttonHot,tabOn,tabOff,tabHot,overline,subtitle,vs;
         private Font serif,normal;
         private float height,width,scale;
         private int tab;
@@ -19,8 +20,8 @@ namespace KnightVsArcher
         private Vector2 scroll;
         private Button? capture;
         public bool BindingActive=>capture.HasValue;
-        private readonly Color ink=Hex(0xf1e6d3),goldText=Hex(0xe1c18a),subtle=Hex(0xe3dac9),rule=new(.73f,.60f,.36f,.44f);
-        private readonly Color panel=new(.065f,.078f,.076f,.98f),overlay=new(.025f,.039f,.036f,.87f);
+        private readonly Color ink=Hex(0xf3e9d6),goldText=Hex(0xe3c48c),subtle=Hex(0xd6cbb6),rule=new(.73f,.60f,.36f,.32f),brass=new(.80f,.66f,.42f);
+        private readonly Color panel=new(.055f,.070f,.070f,.985f),overlay=new(.018f,.027f,.028f,.88f);
         internal readonly struct Setting
         {
             public readonly string Label,Value;
@@ -50,7 +51,7 @@ namespace KnightVsArcher
         {
             int id=GUIUtility.GetControlID(0x4b5600+tab*100+index,FocusType.Keyboard,area);
             bool over=inside&&area.Contains(Event.current.mousePosition);
-            float left=area.x+9,right=area.xMax-9,y=area.center.y;
+            float left=area.x+10,right=area.xMax-10,y=area.center.y;
             if(GUI.enabled){
                 int hot=GUIUtility.hotControl,focus=GUIUtility.keyboardControl;
                 var e=Event.current;
@@ -60,16 +61,26 @@ namespace KnightVsArcher
                 if(focus!=GUIUtility.keyboardControl)GUIUtility.keyboardControl=focus;
             }
             if(Event.current.type!=EventType.Repaint)return;
-            float thumb=Mathf.Lerp(left,right,Mathf.InverseLerp(data.Min,data.Max,data.Current));
+            float fraction=Mathf.InverseLerp(data.Min,data.Max,data.Current);
+            float thumb=Mathf.Lerp(left,right,fraction);
             bool selected=over||GUIUtility.hotControl==id||GUIUtility.keyboardControl==id;
-            Color brass=selected?Hex(0xffdd96):goldText;
-            Fill(new Rect(left,y-2,right-left,4),Hex(0x504838));
-            Fill(new Rect(left,y-2,thumb-left,4),brass);
+            Color accent=selected?Hex(0xffdd96):goldText;
+            Fill(new Rect(left,y-2,right-left,4),Hex(0x2c2720));
+            Fill(new Rect(left,y-2,right-left,1),new Color(0,0,0,.45f));
+            if(thumb-left>1){
+                Fill(new Rect(left,y-2,thumb-left,4),selected?Hex(0xd8ae6c):Hex(0xa98753));
+                Fill(new Rect(left,y-2,thumb-left,1),new Color(1,.95f,.82f,.28f));
+            }
             int steps=Mathf.RoundToInt((data.Max-data.Min)/data.Step);
-            if(steps<=10)for(int i=0;i<=steps;i++)
-                Fill(new Rect(Mathf.Lerp(left,right,(float)i/steps)-1,y-4,2,8),subtle);
-            Fill(new Rect(thumb-6,y-10,12,20),Hex(0x241c13));
-            Fill(new Rect(thumb-5,y-9,10,18),brass);
+            if(steps<=10)for(int i=0;i<=steps;i++){
+                var tick=new Rect(Mathf.Lerp(left,right,(float)i/steps)-1,y-5,2,10);
+                Fill(tick,new Color(0,0,0,.40f));
+                Fill(new Rect(tick.x,tick.y,1,10),selected?subtle:new Color(.78f,.72f,.60f,.72f));
+            }
+            Fill(new Rect(thumb-7,y-11,14,22),new Color(0,0,0,.45f));
+            Fill(new Rect(thumb-6,y-10,12,20),Hex(0x231a11));
+            Fill(new Rect(thumb-5,y-9,10,18),accent);
+            Fill(new Rect(thumb-5,y-9,10,1),new Color(1,.98f,.88f,.55f));
             Fill(new Rect(thumb-1,y-5,2,10),Hex(0x76502d));
         }
 
@@ -125,13 +136,50 @@ namespace KnightVsArcher
             vignette=new Texture2D(64,64,TextureFormat.RGBA32,false){wrapMode=TextureWrapMode.Clamp};
             for(int x=0;x<256;x++){
                 float u=x/255f;
-                shade.SetPixel(x,0,new Color(.039f,.049f,.062f,.99f-.97f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.30f,.63f,u))));
+                Color c=Color.Lerp(new Color(.046f,.058f,.060f),new Color(.020f,.030f,.034f),u);
+                c.a=.992f*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.36f,.70f,u)));
+                shade.SetPixel(x,0,c);
             }
             for(int y=0;y<64;y++)for(int x=0;x<64;x++){
                 float r=Vector2.Distance(new Vector2(x/63f,y/63f),Vector2.one*.5f);
                 vignette.SetPixel(x,y,new Color(.51f,.12f,.077f,Mathf.SmoothStep(0,1,Mathf.Clamp01((r-.28f)*2.2f))*.52f));
             }
             shade.Apply();vignette.Apply();
+            menuVignette=new Texture2D(96,96,TextureFormat.RGBA32,false){wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear};
+            for(int y=0;y<96;y++)for(int x=0;x<96;x++){
+                float r=Vector2.Distance(new Vector2((x+.5f)/96f*2-1,(y+.5f)/96f*2-1),Vector2.zero)/1.4142f;
+                menuVignette.SetPixel(x,y,new Color(.008f,.012f,.014f,Mathf.SmoothStep(0,1,Mathf.InverseLerp(.42f,1f,r))*.60f));
+            }
+            menuVignette.Apply();
+            topFade=Gradient(new Color(0,0,0,.42f),new Color(0,0,0,0));
+            bottomFade=Gradient(new Color(0,0,0,0),new Color(0,0,0,.62f));
+            goldBase=Gradient(new Color(.93f,.80f,.55f,1),new Color(.70f,.53f,.30f,1));
+            goldOver=Gradient(new Color(1f,.89f,.66f,1),new Color(.82f,.65f,.38f,1));
+            darkBase=Gradient(new Color(.108f,.128f,.122f,.94f),new Color(.058f,.074f,.072f,.94f));
+            darkOver=Gradient(new Color(.20f,.205f,.155f,.98f),new Color(.115f,.125f,.10f,.98f));
+            cardSel=Gradient(new Color(.46f,.15f,.12f,.94f),new Color(.23f,.062f,.054f,.94f));
+            cardHover=Gradient(new Color(.24f,.225f,.17f,.86f),new Color(.12f,.128f,.112f,.86f));
+            tabActive=Gradient(new Color(.33f,.27f,.18f,.60f),new Color(.16f,.15f,.12f,0f));
+            panelGrad=Gradient(new Color(.086f,.102f,.100f,.988f),new Color(.042f,.055f,.056f,.988f));
+            hudPlate=Gradient(new Color(.072f,.086f,.086f,.90f),new Color(.028f,.038f,.040f,.86f));
+            diamond=DiamondTexture();
+        }
+        private static Texture2D Gradient(Color top,Color bottom)
+        {
+            var t=new Texture2D(1,64,TextureFormat.RGBA32,false){wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear};
+            for(int y=0;y<64;y++)t.SetPixel(0,y,Color.Lerp(bottom,top,y/63f));
+            t.Apply();return t;
+        }
+        private static Texture2D DiamondTexture()
+        {
+            const int n=32;
+            var t=new Texture2D(n,n,TextureFormat.RGBA32,false){wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear};
+            for(int y=0;y<n;y++)for(int x=0;x<n;x++){
+                float u=Mathf.Abs((x+.5f)/n*2-1),v=Mathf.Abs((y+.5f)/n*2-1);
+                float a=Mathf.Clamp01((1f-u-v)*n*.5f+.5f);
+                t.SetPixel(x,y,new Color(1,1,1,a));
+            }
+            t.Apply();return t;
         }
         internal bool ConfirmingReset {get;private set;}
         internal void CancelReset()=>ConfirmingReset=false;
@@ -139,25 +187,32 @@ namespace KnightVsArcher
         private void Setup()
         {
             if(body!=null)return;
-            serif=Font.CreateDynamicFontFromOSFont(new[]{"Palatino Linotype","Georgia","Times New Roman"},34);
-            normal=Font.CreateDynamicFontFromOSFont(new[]{"Segoe UI","Arial"},18);
-            title=Label(serif,62,ink,FontStyle.Normal);
-            choice=Label(serif,25,Hex(0xffe2ab),FontStyle.Bold);
-            display=Label(serif,39,ink,FontStyle.Bold);
-            body=Label(normal,17,ink);
-            muted=Label(normal,15,subtle);
-            sliderValue=Label(normal,15,goldText,FontStyle.Bold);
-            small=Label(normal,13,Hex(0xe1d8c0));
+            serif=Font.CreateDynamicFontFromOSFont(new[]{"Palatino Linotype","Book Antiqua","Georgia","Times New Roman"},40);
+            normal=Font.CreateDynamicFontFromOSFont(new[]{"Bahnschrift","Segoe UI","Arial"},18);
+            title=Label(serif,68,ink,FontStyle.Normal);
+            vs=Label(serif,24,goldText,FontStyle.Italic);
+            choice=Label(serif,22,Hex(0xffe3ad),FontStyle.Bold);
+            display=Label(serif,38,ink,FontStyle.Bold);
+            body=Label(normal,16,ink);
+            muted=Label(normal,14,subtle);
+            sliderValue=Label(normal,14,goldText,FontStyle.Bold);
+            small=Label(normal,12,Hex(0xded5c0));
             tags=Label(normal,11,goldText,FontStyle.Bold);
-            center=Label(normal,17,ink);center.alignment=TextAnchor.MiddleCenter;
-            bigCenter=Label(serif,56,goldText,FontStyle.Bold);bigCenter.alignment=TextAnchor.MiddleCenter;
-            hudText=Label(normal,11,Hex(0xe8dfcd));
+            overline=Label(normal,11,Hex(0xb99b6d),FontStyle.Bold);
+            subtitle=Label(normal,14,Hex(0xa9b0a4));
+            center=Label(normal,16,ink);center.alignment=TextAnchor.MiddleCenter;
+            bigCenter=Label(serif,54,goldText,FontStyle.Bold);bigCenter.alignment=TextAnchor.MiddleCenter;
+            hudText=Label(normal,11,Hex(0xe9e1d0));
             hudTitle=Label(serif,17,ink,FontStyle.Bold);
-            hudName=Label(serif,23,ink,FontStyle.Bold);
-            dark=Pixel(new Color(.103f,.118f,.103f,.96f));hover=Pixel(new Color(.19f,.20f,.148f,1));
-            gold=Pixel(Hex(0xd3b279));bright=Pixel(Hex(0xe8c78e));
-            button=ButtonStyle(dark,hover,ink,FontStyle.Normal);
-            solid=ButtonStyle(gold,bright,Hex(0x281e12),FontStyle.Bold);
+            hudName=Label(serif,21,ink,FontStyle.Bold);
+            buttonText=Label(normal,15,ink);buttonText.alignment=TextAnchor.MiddleCenter;
+            buttonHot=Label(normal,15,Hex(0xfff0d2));buttonHot.alignment=TextAnchor.MiddleCenter;
+            buttonPrimary=Label(normal,17,Hex(0x241a0f),FontStyle.Bold);buttonPrimary.alignment=TextAnchor.MiddleCenter;
+            tabOn=Label(normal,14,ink,FontStyle.Bold);tabOn.alignment=TextAnchor.MiddleCenter;
+            tabOff=Label(normal,14,Hex(0xb8b4a4));tabOff.alignment=TextAnchor.MiddleCenter;
+            tabHot=Label(normal,14,Hex(0xf2e7d2));tabHot.alignment=TextAnchor.MiddleCenter;
+            button=ButtonStyle(darkBase,darkOver,ink,FontStyle.Normal);
+            solid=ButtonStyle(goldBase,goldOver,Hex(0x281e12),FontStyle.Bold);
         }
         private static GUIStyle Label(Font font,int size,Color color,FontStyle style=FontStyle.Normal)
         {
@@ -166,7 +221,7 @@ namespace KnightVsArcher
         }
         private GUIStyle ButtonStyle(Texture2D bg,Texture2D over,Color text,FontStyle weight)
         {
-            var skin=new GUIStyle(GUI.skin.button){font=normal,fontSize=17,fontStyle=weight,alignment=TextAnchor.MiddleCenter,
+            var skin=new GUIStyle(GUI.skin.button){font=normal,fontSize=16,fontStyle=weight,alignment=TextAnchor.MiddleCenter,
                 border=new RectOffset(0,0,0,0),normal={background=bg,textColor=text},hover={background=over,textColor=text},
                 focused={background=over,textColor=text},active={background=over,textColor=text}};
             return skin;
@@ -179,22 +234,67 @@ namespace KnightVsArcher
         {
             Color old=GUI.color;GUI.color=color;GUI.DrawTexture(rect,Texture2D.whiteTexture);GUI.color=old;
         }
+        private static void Plate(Rect rect,Texture2D texture)
+        {
+            Color old=GUI.color;GUI.color=Color.white;GUI.DrawTexture(rect,texture,ScaleMode.StretchToFill,true);GUI.color=old;
+        }
+        private void Gem(Rect rect,Color color)
+        {
+            Color old=GUI.color;GUI.color=color;GUI.DrawTexture(rect,diamond,ScaleMode.StretchToFill,true);GUI.color=old;
+        }
         private void Edge(Rect rect,Color color)
         {
             Fill(new Rect(rect.x,rect.y,rect.width,1),color);Fill(new Rect(rect.x,rect.yMax-1,rect.width,1),color);
             Fill(new Rect(rect.x,rect.y,1,rect.height),color);Fill(new Rect(rect.xMax-1,rect.y,1,rect.height),color);
         }
+        private void Inset(Rect rect,float inset,Color color)=>Edge(new Rect(rect.x+inset,rect.y+inset,rect.width-inset*2,rect.height-inset*2),color);
         private bool Press(Rect r,string text,bool primary=false)
         {
-            bool hit=GUI.Button(r,text,primary?solid:button);
-            Edge(r,primary?new Color(1,.87f,.61f,.76f):rule);
+            bool over=GUI.enabled&&r.Contains(Event.current.mousePosition);
+            bool hit=GUI.Button(r,GUIContent.none,GUIStyle.none);
+            if(primary){
+                Plate(r,over?goldOver:goldBase);
+                Fill(new Rect(r.x+1,r.y+1,r.width-2,1),new Color(1,.97f,.84f,.60f));
+                Fill(new Rect(r.x+1,r.yMax-3,r.width-2,2),new Color(.33f,.21f,.08f,.45f));
+                Edge(r,over?new Color(1,.94f,.74f,.95f):new Color(1,.86f,.60f,.58f));
+                Text(r,text,buttonPrimary);
+            }else{
+                Plate(r,over?darkOver:darkBase);
+                Fill(new Rect(r.x+1,r.y+1,r.width-2,1),new Color(1,.92f,.74f,over?.20f:.08f));
+                Edge(r,over?new Color(.94f,.79f,.52f,.72f):rule);
+                Text(r,text,over?buttonHot:buttonText);
+            }
+            return hit;
+        }
+        private bool Tab(Rect r,string label,bool active)
+        {
+            bool over=GUI.enabled&&r.Contains(Event.current.mousePosition);
+            bool hit=GUI.Button(r,GUIContent.none,GUIStyle.none);
+            if(active){
+                Plate(r,tabActive);
+                Fill(new Rect(r.x+8,r.yMax-2,r.width-16,2),goldText);
+                Fill(new Rect(r.x+8,r.yMax-3,r.width-16,1),new Color(1,.92f,.70f,.28f));
+            }else if(over){
+                Fill(r,new Color(.82f,.68f,.46f,.08f));
+                Fill(new Rect(r.x+22,r.yMax-1,r.width-44,1),new Color(.86f,.72f,.48f,.45f));
+            }
+            Text(r,label,active?tabOn:over?tabHot:tabOff);
             return hit;
         }
         private static void Text(Rect r,string text,GUIStyle st)=>GUI.Label(r,text,st);
+        private void Shadow(Rect r,string text,GUIStyle st,float dx=1.5f,float dy=2f)
+        {
+            Color old=st.normal.textColor;
+            st.normal.textColor=new Color(0,0,0,.58f);
+            Text(new Rect(r.x+dx,r.y+dy,r.width,r.height),text,st);
+            st.normal.textColor=old;
+            Text(r,text,st);
+        }
         private void CenterTitle(float y,string text,int font=42)
         {
             int old=bigCenter.fontSize;bigCenter.fontSize=font;
-            Text(new Rect(0,y,width,80),text,bigCenter);bigCenter.fontSize=old;
+            Shadow(new Rect(0,y,width,80),text,bigCenter,2,3);
+            bigCenter.fontSize=old;
         }
         private void CenterAt(Rect r,string text,GUIStyle source)
         {
@@ -203,6 +303,12 @@ namespace KnightVsArcher
         private void RightAt(Rect r,string text,GUIStyle source)
         {
             var old=source.alignment;source.alignment=TextAnchor.MiddleRight;Text(r,text,source);source.alignment=old;
+        }
+        private void Ornament(float center,float y,float half)
+        {
+            Fill(new Rect(center-half,y,half-9,1),new Color(.73f,.60f,.36f,.50f));
+            Fill(new Rect(center+9,y,half-9,1),new Color(.73f,.60f,.36f,.50f));
+            Gem(new Rect(center-4,y-4,8,8),goldText);
         }
 
         public void Draw()
@@ -229,69 +335,101 @@ namespace KnightVsArcher
         }
 
         private static string NameOf(Side side)=>side==Side.Lion?"Lion Knight":side.ToString();
+        private void VersionStamp()
+        {
+            string text="Knight vs Archer   ·   v"+Application.version;
+            var r=new Rect(width-372,height-38,346,24);
+            var old=small.alignment;small.alignment=TextAnchor.MiddleRight;
+            Shadow(r,text,small,1,1.5f);
+            small.alignment=old;
+        }
         private void Menu(bool interactive)
         {
             bool enabled=GUI.enabled;
             GUI.enabled=interactive;
             GUI.DrawTexture(new Rect(0,0,width,height),shade);
-            float x=width*.062f,y=(height-720)*.5f,w=520;
-            Fill(new Rect(x-32,y+19,1,682),rule);
-            Fill(new Rect(x-34,y+21,5,62),Hex(0xaa4637));
-            Text(new Rect(x,y+9,w,85),"Knight",title);
-            Text(new Rect(x,y+79,55,52),"vs.",choice);
-            Text(new Rect(x+56,y+66,w-56,85),"Archer",title);
-            Fill(new Rect(x,y+155,w,1),rule);
-            Text(new Rect(x,y+158,w,26),"C H O O S E   Y O U R   F I G H T E R",tags);
+            Plate(new Rect(0,0,width,height),menuVignette);
+            Plate(new Rect(0,0,width,66),topFade);
+            Plate(new Rect(0,height-78,width,78),bottomFade);
+            float x=width*.058f,y=(height-724)*.5f,w=520;
+            // Masthead: oxblood bar, overline, stacked title.
+            Fill(new Rect(x-27,y+34,3,112),Hex(0x9a3b31));
+            Fill(new Rect(x-27,y+34,3,20),goldText);
+            Fill(new Rect(x-12,y+12,18,1),goldText);
+            Text(new Rect(x+14,y+4,360,20),"A  D U E L  O F  S T E E L  A N D  N E R V E",overline);
+            Shadow(new Rect(x,y+18,w,84),"Knight",title);
+            Text(new Rect(x+4,y+92,58,32),"vs.",vs);
+            Shadow(new Rect(x+60,y+76,w-60,84),"Archer",title);
+            Fill(new Rect(x,y+166,w,1),rule);
+            Gem(new Rect(x+w-5,y+161,10,10),goldText);
+            // Roster.
+            Text(new Rect(x,y+178,w,20),"C H O O S E   Y O U R   F I G H T E R",tags);
+            Fill(new Rect(x+214,y+188,w-214,1),new Color(.73f,.60f,.36f,.22f));
             Side player=S.role==Side.Spectator?Side.Knight:S.role;
-            FighterChoice(new Rect(x,y+184,255,48),Side.Knight,"Longsword and shield");
-            FighterChoice(new Rect(x+265,y+184,255,48),Side.Axeman,"Axe and shield");
-            FighterChoice(new Rect(x,y+233,255,48),Side.Archer,"Longbow and short sword");
-            FighterChoice(new Rect(x+265,y+233,255,48),Side.Swordsman,"Falchion");
-            FighterChoice(new Rect(x,y+282,255,48),Side.Mercenary,"Two-handed pollaxe");
-            FighterChoice(new Rect(x+265,y+282,255,48),Side.Crossbowman,"Crossbow");
-            FighterChoice(new Rect(x,y+331,255,48),Side.Elmin,"Bare fists");
-            FighterChoice(new Rect(x+265,y+331,255,48),Side.Lion,"Falchion and shield");
-            FighterChoice(new Rect(x,y+380,255,48),Side.Huscarl,"Mercenary · Falchion");
-            Text(new Rect(x,y+430,243,22),"BATTLEGROUND",tags);
-            RightAt(new Rect(x+265,y+430,255,22),"OPPONENT",tags);
-            if(Press(new Rect(x,y+458,255,42),DuelRules.Venues[(int)S.venue]+"   ›"))
+            float top=y+204,step=48;
+            FighterChoice(new Rect(x,top,256,46),Side.Knight,"Longsword and shield");
+            FighterChoice(new Rect(x+264,top,256,46),Side.Axeman,"Axe and shield");
+            FighterChoice(new Rect(x,top+step,256,46),Side.Archer,"Longbow and short sword");
+            FighterChoice(new Rect(x+264,top+step,256,46),Side.Swordsman,"Falchion");
+            FighterChoice(new Rect(x,top+step*2,256,46),Side.Mercenary,"Two-handed pollaxe");
+            FighterChoice(new Rect(x+264,top+step*2,256,46),Side.Crossbowman,"Crossbow");
+            FighterChoice(new Rect(x,top+step*3,256,46),Side.Elmin,"Bare fists");
+            FighterChoice(new Rect(x+264,top+step*3,256,46),Side.Lion,"Falchion and shield");
+            FighterChoice(new Rect(x,top+step*4,256,46),Side.Huscarl,"Mercenary · Falchion");
+            // Field and rival.
+            Text(new Rect(x+1,y+450,243,18),"B A T T L E G R O U N D",overline);
+            Text(new Rect(x+265,y+450,255,18),"O P P O N E N T",overline);
+            if(Press(new Rect(x,y+470,256,40),DuelRules.Venues[(int)S.venue]+"   ›"))
                 S.venue=(Venue)(((int)S.venue+1)%DuelRules.Venues.Length);
-            if(Press(new Rect(x+265,y+458,255,42),NameOf(DuelRules.GetRival(player,S.opponent))+"   ›")){
+            if(Press(new Rect(x+264,y+470,256,40),NameOf(DuelRules.GetRival(player,S.opponent))+"   ›")){
                 Side rival=DuelRules.GetRival(player,S.opponent);
                 do S.opponent=(OpponentChoice)(((int)S.opponent+1)%Enum.GetValues(typeof(OpponentChoice)).Length);
                 while(DuelRules.GetRival(player,S.opponent)==rival);
             }
-            if(Press(new Rect(x,y+519,255,57),"Begin duel",true)){
+            // Actions.
+            if(Press(new Rect(x,y+522,256,58),"Begin duel",true)){
                 S.role=player;S.Save();game.StartDuel(player);
             }
-            if(Press(new Rect(x+265,y+519,255,57),"Gauntlet   /   4 duels"))game.StartRun(player);
-            if(Press(new Rect(x,y+588,255,43),"Training"))game.StartDuel(player,true);
-            if(Press(new Rect(x+265,y+588,255,43),"Watch AI battle"))game.StartDuel(Side.Spectator);
-            Fill(new Rect(x,y+655,w,1),rule);
-            if(Link(new Rect(x,y+664,100,40),"Settings")){tab=0;game.MenuSettings();}
-            if(Link(new Rect(x+112,y+664,110,40),"Controls")){tab=4;game.MenuSettings();}
-            if(Link(new Rect(x+225,y+664,120,40),"Field guide"))Guide=true;
-            if(Link(new Rect(x+w-42,y+664,50,40),"Quit"))Application.Quit();
+            if(Press(new Rect(x+264,y+522,256,58),"Gauntlet   /   4 duels"))game.StartRun(player);
+            if(Press(new Rect(x,y+590,256,42),"Training"))game.StartDuel(player,true);
+            if(Press(new Rect(x+264,y+590,256,42),"Watch AI battle"))game.StartDuel(Side.Spectator);
+            // Footer links.
+            Fill(new Rect(x,y+650,w,1),rule);
+            if(Link(new Rect(x,y+658,96,32),"Settings")){tab=0;game.MenuSettings();}
+            if(Link(new Rect(x+108,y+658,104,32),"Controls")){tab=4;game.MenuSettings();}
+            if(Link(new Rect(x+220,y+658,120,32),"Field guide"))Guide=true;
+            if(Link(new Rect(x+w-46,y+658,46,32),"Quit"))Application.Quit();
+            VersionStamp();
             GUI.enabled=enabled;
         }
         private bool Link(Rect r,string label)
         {
-            Text(r,label,r.Contains(Event.current.mousePosition)?body:muted);
-            return GUI.Button(r,GUIContent.none,GUIStyle.none);
+            bool over=GUI.enabled&&r.Contains(Event.current.mousePosition);
+            bool hit=GUI.Button(r,GUIContent.none,GUIStyle.none);
+            Text(r,label,over?body:muted);
+            if(over)Fill(new Rect(r.x+2,r.yMax-5,Mathf.Min(r.width-4,64),1),goldText);
+            return hit;
         }
         private void FighterChoice(Rect r,Side side,string gear)
         {
-            if(GUI.Button(r,GUIContent.none,GUIStyle.none))S.role=side;
+            bool hit=GUI.Button(r,GUIContent.none,GUIStyle.none);
+            if(hit)S.role=side;
             bool selected=(S.role==Side.Spectator?Side.Knight:S.role)==side,over=r.Contains(Event.current.mousePosition);
-            if(selected||over)Fill(r,selected?new Color(.36f,.105f,.10f,.90f):new Color(.8f,.65f,.45f,.12f));
-            if(selected)Fill(new Rect(r.x,r.y,3,r.height),goldText);
-            for(int i=-6;i<=6;i++){
-                float half=7-Mathf.Abs(i);
-                Fill(new Rect(r.x+24-half,r.center.y+i,half*2,1),selected?goldText:rule);
+            if(selected){
+                Plate(r,cardSel);
+                Edge(r,new Color(1,.82f,.52f,.34f));
+                Fill(new Rect(r.x,r.y,3,r.height),goldText);
+                Fill(new Rect(r.x+3,r.y,1,r.height),new Color(1,.94f,.78f,.25f));
+            }else if(over){
+                Plate(r,cardHover);
+                Edge(r,new Color(.88f,.74f,.50f,.38f));
+            }else{
+                Fill(r,new Color(.07f,.09f,.09f,.46f));
+                Fill(new Rect(r.x,r.yMax-1,r.width,1),new Color(.73f,.60f,.36f,.18f));
             }
-            Text(new Rect(r.x+48,r.y-2,r.width-60,32),NameOf(side),selected?choice:hudName);
-            Text(new Rect(r.x+49,r.y+25,r.width-60,22),gear,selected?body:muted);
-            Fill(new Rect(r.x,r.yMax-1,r.width,1),rule);
+            Gem(new Rect(r.x+20,r.center.y-5,10,10),selected?Hex(0xffd98e):over?Hex(0xd0b487):new Color(.73f,.60f,.36f,.66f));
+            Text(new Rect(r.x+44,r.y+1,r.width-52,25),NameOf(side),selected?choice:hudName);
+            Text(new Rect(r.x+45,r.y+24,r.width-52,20),gear,selected?body:muted);
         }
         private void Hud()
         {
@@ -303,12 +441,14 @@ namespace KnightVsArcher
             bool spectatorButton=game.State==DuelGame.ScreenState.Match&&game.Role==Side.Spectator&&game.View.Mode!=ViewMode.Free;
             UnitHud(new Rect(18,12,boxWidth,59),game.Left,FighterColor(game.Left.Side));
             UnitHud(new Rect(width-boxWidth-(spectatorButton?62:18),12,boxWidth,59),game.Right,FighterColor(game.Right.Side));
-            var clockArea=new Rect(width*.5f-74,12,148,53);
-            Fill(clockArea,new Color(.07f,.081f,.078f,.91f));Edge(clockArea,rule);
+            var clockArea=new Rect(width*.5f-76,12,152,55);
+            Plate(clockArea,hudPlate);
+            Edge(clockArea,rule);
+            Fill(new Rect(clockArea.x+18,clockArea.y,clockArea.width-36,2),new Color(.90f,.76f,.50f,.40f));
             string round=replay?"REPLAY":game.Run!=null?$"GAUNTLET   {game.Run.Stage+1} / 4":game.Training?"TRAINING":game.Rules.rounds>1?$"ROUND {game.RoundNumber}  /  {game.LeftScore}–{game.RightScore}":"DUEL";
             CenterAt(new Rect(clockArea.x,clockArea.y+5,clockArea.width,14),round,tags);
-            CenterAt(new Rect(clockArea.x+7,clockArea.y+20,71,26),DuelRules.Clock(replay?game.ReplaySeconds:game.Training?game.Clock:game.Rules.seconds-game.Clock),hudTitle);
-            CenterAt(new Rect(clockArea.x+78,clockArea.y+21,62,24),$"{game.Range:0.0} m",hudText);
+            CenterAt(new Rect(clockArea.x+7,clockArea.y+21,72,26),DuelRules.Clock(replay?game.ReplaySeconds:game.Training?game.Clock:game.Rules.seconds-game.Clock),hudTitle);
+            CenterAt(new Rect(clockArea.x+80,clockArea.y+22,64,24),$"{game.Range:0.0} m",hudText);
             if(spectatorButton&&Press(new Rect(width-51,12,34,33),"Ⅱ"))game.Pause();
             var player=game.Controlled;
             bool bow=player?.Bow==true&&!game.Ended;
@@ -318,15 +458,15 @@ namespace KnightVsArcher
                 string cue=Time.unscaledTime<game.ContactUntil?game.Contact:
                     player!=null&&player.LowEnergyUntil>Time.unscaledTime?"LOW STAMINA":null;
                 if(cue!=null){
-                    var banner=new Rect(width*.5f-76,height*.60f,152,29);
-                    Fill(banner,overlay);CenterAt(banner,cue,tags);
+                    var banner=new Rect(width*.5f-86,height*.60f,172,30);
+                    Plate(banner,hudPlate);Edge(banner,rule);CenterAt(banner,cue,tags);
                 }
             }
             if(!replay&&player!=null&&player.Riposte>0&&!player.Bow&&!player.Dead){
                 var prompt=new Rect(width*.5f-107,height*.68f,214,37);
-                Fill(prompt,panel);
+                Plate(prompt,hudPlate);Edge(prompt,rule);
                 CenterAt(prompt,Key(Button.Attack)+"   RIPOSTE",tags);
-                Fill(new Rect(prompt.x,prompt.yMax-3,prompt.width*Mathf.Clamp01(player.Riposte/.8f),3),goldText);
+                Fill(new Rect(prompt.x+1,prompt.yMax-4,(prompt.width-2)*Mathf.Clamp01(player.Riposte/.8f),3),goldText);
             }
             foreach(var marker in game.DamageNumbers){
                 Vector3 p=game.View.Camera.WorldToScreenPoint(marker.position);
@@ -340,7 +480,7 @@ namespace KnightVsArcher
             if(Time.unscaledTime<game.ToastUntil)
                 CenterAt(new Rect(0,height*.76f,width,34),game.Toast,body);
             var bar=new Rect(16,height-38,154,26);
-            Fill(bar,new Color(.032f,.042f,.041f,.70f));
+            Fill(bar,new Color(.030f,.040f,.040f,.72f));
             bool crossbow=player?.Side==Side.Crossbowman;
             string weapon=replay?"Final exchange":player==null?ViewLabel(game.View.Mode):player.Side switch {
                 Side.Elmin=>"Bare fists",Side.Lion=>"Falchion & shield",Side.Knight=>"Longsword & shield",Side.Mercenary=>"Pollaxe",Side.Axeman=>"Axe & shield",Side.Swordsman or Side.Huscarl=>"Falchion",
@@ -355,7 +495,7 @@ namespace KnightVsArcher
                 (DuelRules.Ranged(game.Role)?$"{Key(Button.Switch)}  {(crossbow?"Crossbow":"Bow")}":$"{Key(Button.Bash)}  Bash");
             float hintWidth=Mathf.Min(width-366,hudText.CalcSize(new GUIContent(instructions)).x+24);
             var hints=new Rect((width-hintWidth)*.5f,height-38,hintWidth,26);
-            Fill(hints,new Color(.025f,.033f,.037f,.60f));
+            Fill(hints,new Color(.022f,.030f,.034f,.62f));
             CenterAt(hints,instructions,hudText);
             string effect=game.Slow?$"Slow motion · {S.slow:0.00}×":ViewLabel(game.View.Mode);
             if(S.fps)effect+=$"  /  {Mathf.RoundToInt(game.FPS)} FPS";
@@ -397,23 +537,29 @@ namespace KnightVsArcher
         };
         private void UnitHud(Rect r,Fighter f,Color hp)
         {
-            Fill(r,new Color(.038f,.050f,.051f,.79f));Edge(r,rule);
-            Text(new Rect(r.x+9,r.y+2,133,22),NameOf(f.Side),hudTitle);
-            RightAt(new Rect(r.x+139,r.y+3,88,20),$"{Mathf.CeilToInt(f.Health)} / {f.MaxHealth:0}",hudText);
-            Meter(new Rect(r.x+9,r.y+24,r.width-18,7),f.Health/f.MaxHealth,hp);
-            Meter(new Rect(r.x+9,r.y+34,r.width-18,4),f.Energy/f.MaxEnergy,Hex(0xc5a568));
+            Plate(r,hudPlate);Edge(r,rule);
+            Fill(new Rect(r.x,r.y,3,r.height),new Color(hp.r,hp.g,hp.b,.95f));
+            Fill(new Rect(r.x+3,r.y,1,r.height),new Color(1,1,1,.10f));
+            Text(new Rect(r.x+12,r.y+2,130,22),NameOf(f.Side),hudTitle);
+            RightAt(new Rect(r.x+134,r.y+4,90,20),$"{Mathf.CeilToInt(f.Health)} / {f.MaxHealth:0}",hudText);
+            Meter(new Rect(r.x+12,r.y+24,r.width-24,7),f.Health/f.MaxHealth,hp);
+            Meter(new Rect(r.x+12,r.y+34,r.width-24,4),f.Energy/f.MaxEnergy,Hex(0xc5a568));
             string resource=f.Side switch {
                 Side.Knight or Side.Lion or Side.Axeman=>f.Shield>0?$"Shield  {Mathf.CeilToInt(f.Shield)}":"Shield broken",
                 Side.Elmin=>f.Momentum==2?"Finisher ready":$"Momentum  {f.Momentum}/2",Side.Mercenary=>"Pollaxe",Side.Swordsman or Side.Huscarl=>"Falchion",Side.Crossbowman=>$"{f.Ammo} bolts",_=>$"{f.Ammo} arrows",
             };
-            Text(new Rect(r.x+9,r.y+40,94,16),resource,hudText);
+            Text(new Rect(r.x+12,r.y+40,94,16),resource,hudText);
             string state=f.Dead?"Fallen":f.Exhausted?"Exhausted":f.Stagger>0?"Staggered":f.Riposte>0?"Riposte ready":f.Attack is Technique strike?DuelRules.Move(f.Side,strike).Name:f.Drawing?(f.Side==Side.Crossbowman?"Spanning":"Drawing"):f.Guard?"Guarding":game.Role==f.Side?$"{Mathf.CeilToInt(f.Energy)} stamina":f.TacticalState;
-            RightAt(new Rect(r.x+103,r.y+40,r.width-112,16),state,hudText);
+            RightAt(new Rect(r.x+104,r.y+40,r.width-116,16),state,hudText);
         }
         private static void Meter(Rect r,float amount,Color bar)
         {
-            Fill(r,new Color(.24f,.24f,.20f,1));r.width*=Mathf.Clamp01(amount);Fill(r,bar);
-            Fill(new Rect(r.x,r.y,r.width,1),new Color(1,1,1,.22f));
+            float fill=Mathf.Clamp01(amount)*r.width;
+            Fill(new Rect(r.x-1,r.y-1,r.width+2,r.height+2),new Color(0,0,0,.42f));
+            Fill(r,new Color(.17f,.17f,.145f,1));
+            Fill(new Rect(r.x,r.y,fill,r.height),bar);
+            Fill(new Rect(r.x,r.y,fill,1),new Color(1,1,1,.26f));
+            Fill(new Rect(r.x,r.y+r.height-1,fill,1),new Color(0,0,0,.24f));
         }
         private void Crosshair(Fighter player)
         {
@@ -431,9 +577,14 @@ namespace KnightVsArcher
         private Rect Modal(float w,float h)
         {
             Fill(new Rect(0,0,width,height),overlay);
+            Plate(new Rect(0,0,width,height),menuVignette);
             Rect box=new((width-w)*.5f,(height-h)*.5f,w,h);
-            Fill(new Rect(box.x+6,box.y+8,w,h),new Color(0,0,0,.36f));Fill(box,panel);Edge(box,rule);
-            Fill(new Rect(box.x+19,box.y+14,w-38,1),new Color(1,.83f,.52f,.19f));
+            Fill(new Rect(box.x+8,box.y+10,w,h),new Color(0,0,0,.45f));
+            Plate(box,panelGrad);
+            Edge(box,new Color(.82f,.68f,.44f,.62f));
+            Inset(box,5,new Color(.82f,.68f,.44f,.15f));
+            Fill(new Rect(box.x+w*.5f-54,box.y+1,108,2),new Color(.96f,.80f,.52f,.55f));
+            Gem(new Rect(box.x+w*.5f-5,box.y-5,10,10),goldText);
             return box;
         }
         // The release line follows Player Settings instead of a typed label.
@@ -447,13 +598,14 @@ namespace KnightVsArcher
         {
             Rect p=Modal(854,646);
             float x=p.x+42,y=p.y+34,w=p.width-84;
-            Text(new Rect(x,y,w,55),"Field guide",display);
-            RightAt(new Rect(x,y,w,55),"THE FOUR LISTS    /    "+release,tags);
-            Fill(new Rect(x,y+65,w,1),rule);
+            Shadow(new Rect(x,y,w,52),"Field guide",display);
+            RightAt(new Rect(x,y,w,52),"THE FOUR LISTS    /    v"+release,tags);
+            Fill(new Rect(x,y+62,w,1),rule);
             void Entry(float top,string heading,string first,string second){
-                Text(new Rect(x,y+top,w,26),heading,tags);
-                Text(new Rect(x,y+top+26,w,23),first,body);
-                Text(new Rect(x,y+top+51,w,23),second,muted);
+                Fill(new Rect(x,y+top+2,2,18),goldText);
+                Text(new Rect(x+12,y+top,w-12,26),heading,tags);
+                Text(new Rect(x+12,y+top+26,w-12,23),first,body);
+                Text(new Rect(x+12,y+top+51,w-12,23),second,muted);
             }
             Entry(79,"FOOTWORK",
                 $"Hold {Key(Button.Walk)} to walk, {Key(Button.Sprint)} to sprint. Use {Key(Button.Target)} to lock onto your rival in melee.",
@@ -477,17 +629,22 @@ namespace KnightVsArcher
         }
         private void PausePanel()
         {
-            float h=game.Training?420:324;
-            Rect p=Modal(420,h);
-            CenterAt(new Rect(p.x,p.y+32,p.width,53),"Battle paused",display);
-            float x=p.x+38,w=p.width-76,y=p.y+106;
-            if(Press(new Rect(x,y,w,44),"Resume battle",true))game.Resume();
-            if(Press(new Rect(x,y+52,w,40),game.Run!=null?"Restart Gauntlet":"Restart round"))game.Restart();
-            if(Press(new Rect(x,y+100,w,40),"Settings")){tab=0;game.MenuSettings();}
-            if(Press(new Rect(x,y+148,w,40),"Main menu"))game.MainMenu();
+            float h=game.Training?448:344;
+            Rect p=Modal(440,h);
+            CenterAt(new Rect(p.x,p.y+24,p.width,18),"T H E   D U E L   W A I T S",tags);
+            // Centered title needs its own alignment pass.
+            var dOld=display.alignment;display.alignment=TextAnchor.MiddleCenter;
+            Shadow(new Rect(p.x,p.y+44,p.width,52),"Battle paused",display);
+            display.alignment=dOld;
+            Ornament(p.x+p.width*.5f,p.y+106,130);
+            float x=p.x+40,w=p.width-80,y=p.y+124;
+            if(Press(new Rect(x,y,w,46),"Resume battle",true))game.Resume();
+            if(Press(new Rect(x,y+54,w,42),game.Run!=null?"Restart Gauntlet":"Restart round"))game.Restart();
+            if(Press(new Rect(x,y+102,w,42),"Settings")){tab=0;game.MenuSettings();}
+            if(Press(new Rect(x,y+150,w,42),"Main menu"))game.MainMenu();
             if(game.Training){
-                if(Press(new Rect(x,y+196,w,40),game.Stationary?"Enable sparring AI":"Use practice target"))game.ToggleSpar();
-                if(Press(new Rect(x,y+244,w,40),game.MovingTarget?"Stop moving target":"Practice against moving target"))game.ToggleTarget();
+                if(Press(new Rect(x,y+200,w,42),game.Stationary?"Enable sparring AI":"Use practice target"))game.ToggleSpar();
+                if(Press(new Rect(x,y+248,w,42),game.MovingTarget?"Stop moving target":"Practice against moving target"))game.ToggleTarget();
             }
         }
         private void RunResults(Gauntlet run)
@@ -495,10 +652,12 @@ namespace KnightVsArcher
             Rect p=Modal(610,530);
             float x=p.x+36,w=p.width-72;
             CenterAt(new Rect(x,p.y+25,w,30),"G A U N T L E T    /    "+run.Title.ToUpperInvariant(),tags);
-            CenterAt(new Rect(x,p.y+65,w,60),run.Finished?"Champion":run.AtCamp?"Victory":"Run ended",display);
+            var old=display.alignment;display.alignment=TextAnchor.MiddleCenter;
+            Shadow(new Rect(x,p.y+62,w,60),run.Finished?"Champion":run.AtCamp?"Victory":"Run ended",display);
+            display.alignment=old;
             for(int i=0;i<4;i++){
                 var mark=new Rect(x+i*136,p.y+140,129,6);
-                Fill(mark,i<run.Cleared?goldText:rule);
+                Fill(mark,i<run.Cleared?goldText:new Color(.73f,.60f,.36f,.22f));
             }
             CenterAt(new Rect(x,p.y+165,w,34),$"{run.Cleared} of 4 won     /     {DuelRules.Clock(run.Elapsed)}     /     {run.Score} points",body);
             CenterAt(new Rect(x,p.y+208,w,30),$"{game.Role} best   {game.PersonalBest}     •     Bonus stamina   +{run.StaminaBonus}",muted);
@@ -514,11 +673,15 @@ namespace KnightVsArcher
         {
             if(game.Run!=null){RunResults(game.Run);return;}
             Rect p=Modal(573,585);
-            CenterAt(new Rect(p.x,p.y+26,p.width,52),game.Winner.HasValue?game.Winner+" wins":"Draw",display);
+            string title=game.Winner.HasValue?game.Winner+" wins":"Draw";
+            var old=display.alignment;display.alignment=TextAnchor.MiddleCenter;
+            Shadow(new Rect(p.x,p.y+24,p.width,52),title,display);
+            display.alignment=old;
             string series=game.Rules.rounds>1?$"   /   Series {game.LeftScore}–{game.RightScore}":"";
             CenterAt(new Rect(p.x,p.y+83,p.width,27),DuelRules.Clock(game.Clock)+" battle duration"+series,muted);
+            Ornament(p.x+p.width*.5f,p.y+112,90);
             var a=game.Left.Stats;var b=game.Right.Stats;
-            Detail(p,122,"ROUND STATISTICS",NameOf(game.Left.Side),NameOf(game.Right.Side));
+            Detail(p,126,"ROUND STATISTICS",NameOf(game.Left.Side),NameOf(game.Right.Side));
             Detail(p,158,"Damage dealt",a.Damage.ToString(),b.Damage.ToString());
             Detail(p,191,"Arrows / bolts fired",a.Fired.ToString(),b.Fired.ToString());
             Detail(p,224,"Arrows / bolts blocked",a.Blocked.ToString(),b.Blocked.ToString());
@@ -536,7 +699,7 @@ namespace KnightVsArcher
         }
         private void Detail(Rect p,float y,string label,string a,string b)
         {
-            Fill(new Rect(p.x+36,p.y+y+31,p.width-72,1),new Color(.71f,.62f,.43f,.29f));
+            Fill(new Rect(p.x+36,p.y+y+31,p.width-72,1),new Color(.71f,.62f,.43f,.24f));
             Text(new Rect(p.x+40,p.y+y,217,28),label,muted);
             CenterAt(new Rect(p.x+270,p.y+y,110,28),a,body);
             CenterAt(new Rect(p.x+418,p.y+y,110,28),b,body);
@@ -544,7 +707,9 @@ namespace KnightVsArcher
         private void ResetPrompt()
         {
             Rect p=Modal(590,254);
-            CenterAt(new Rect(p.x,p.y+24,p.width,50),"Reset all settings?",display);
+            var old=display.alignment;display.alignment=TextAnchor.MiddleCenter;
+            Shadow(new Rect(p.x,p.y+24,p.width,50),"Reset all settings?",display);
+            display.alignment=old;
             CenterAt(new Rect(p.x,p.y+84,p.width,26),"This restores all five tabs, including display mode and keybindings.",body);
             CenterAt(new Rect(p.x,p.y+113,p.width,26),"Your match history and Gauntlet record will stay intact.",muted);
             Fill(new Rect(p.x+28,p.y+157,p.width-56,1),rule);
@@ -559,19 +724,20 @@ namespace KnightVsArcher
         {
             if(ConfirmingReset){ResetPrompt();return;}
             Rect p=Modal(815,Mathf.Min(height-40,716));
-            Text(new Rect(p.x+28,p.y+23,310,54),"Settings",display);
-            Text(new Rect(p.x+30,p.y+70,620,29),tab==4?"Select a binding and press a key.":"Drag a slider or scroll over it to adjust. Scroll over labels to move the page.",muted);
-            if(Press(new Rect(p.xMax-277,p.y+25,199,39),"Reset to defaults")){
+            Shadow(new Rect(p.x+34,p.y+20,320,52),"Settings",display);
+            Text(new Rect(p.x+36,p.y+66,620,26),tab==4?"Select a binding and press a key.":"Drag a slider or scroll over it to adjust. Scroll over labels to move the page.",subtitle);
+            if(Press(new Rect(p.xMax-276,p.y+26,198,38),"Reset to defaults")){
                 capture=null;ReleaseSlider();GUIUtility.keyboardControl=0;
                 ConfirmingReset=true;return;
             }
-            if(Press(new Rect(p.xMax-66,p.y+25,40,39),"×")){capture=null;game.CloseSettings();return;}
+            if(Press(new Rect(p.xMax-68,p.y+26,40,38),"×")){capture=null;game.CloseSettings();return;}
             string[] tabs={"Battle","Graphics","Camera","Audio","Controls"};
-            for(int i=0;i<tabs.Length;i++) {
-                if(Press(new Rect(p.x+28+i*151,p.y+108,146,40),tabs[i],tab==i)){tab=i;scroll=Vector2.zero;capture=null;GUIUtility.keyboardControl=0;}
+            for(int i=0;i<tabs.Length;i++){
+                if(Tab(new Rect(p.x+28+i*144,p.y+102,136,36),tabs[i],tab==i)){tab=i;scroll=Vector2.zero;capture=null;GUIUtility.keyboardControl=0;}
             }
+            Fill(new Rect(p.x+28,p.y+139,p.width-56,1),rule);
             if(capture.HasValue)CaptureBinding();
-            Rect viewport=new(p.x+25,p.y+163,p.width-50,p.height-245);
+            Rect viewport=new(p.x+25,p.y+152,p.width-50,p.height-232);
             List<Setting> entries=Fields(tab);
             int rows=Mathf.CeilToInt(entries.Count/2f);
             bool inside=viewport.Contains(Event.current.mousePosition);
@@ -585,18 +751,18 @@ namespace KnightVsArcher
                     Slider(new Rect(x,y+23,blockW,31),data,i,inside);
                     continue;
                 }
-                Text(new Rect(x,y,blockW,23),data.Label,small);
+                Text(new Rect(x+3,y,blockW,23),data.Label,small);
                 if(Press(new Rect(x,y+23,blockW,31),data.Value,data.Value=="Press a key")){data.Move();game.SettingsChanged();}
             }
             GUI.EndScrollView();
-            Fill(new Rect(p.x+25,p.yMax-72,p.width-50,1),rule);
-            if(tab!=4)Text(new Rect(p.x+28,p.yMax-61,450,44),tab==1?(S.vSync?"Turn off VSync to choose an FPS cap.":"Display changes apply immediately."):game.SettingsFromMenu?"Changes save on this device.":"Round rules and graphics apply on restart.",small);
+            Fill(new Rect(p.x+25,p.yMax-70,p.width-50,1),rule);
+            if(tab!=4)Text(new Rect(p.x+30,p.yMax-58,450,40),tab==1?(S.vSync?"Turn off VSync to choose an FPS cap.":"Display changes apply immediately."):game.SettingsFromMenu?"Changes save on this device.":"Round rules and graphics apply on restart.",small);
             if(game.SettingsFromMenu){
-                if(Press(new Rect(p.xMax-271,p.yMax-59,243,40),"Start configured duel",true)){
+                if(Press(new Rect(p.xMax-271,p.yMax-58,243,40),"Start configured duel",true)){
                     S.Save();game.StartDuel(S.role);
                 }
-            } else if(Press(new Rect(p.xMax-153,p.yMax-59,125,40),"Done",true))game.CloseSettings();
-            if(tab==4&&Press(new Rect(p.x+29,p.yMax-59,176,40),"Reset keybindings")){S.bindings=DuelSettings.StandardKeys();capture=null;}
+            } else if(Press(new Rect(p.xMax-153,p.yMax-58,125,40),"Done",true))game.CloseSettings();
+            if(tab==4&&Press(new Rect(p.x+29,p.yMax-58,176,40),"Reset keybindings")){S.bindings=DuelSettings.StandardKeys();capture=null;}
         }
         private void CaptureBinding()
         {

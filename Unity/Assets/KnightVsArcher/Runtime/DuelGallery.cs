@@ -314,11 +314,43 @@ namespace KnightVsArcher
             }
             target.Release();Destroy(target);Destroy(image);
         }
+        // Captures the redesigned pause panel and Elmin's first-person hands
+        // while looking left and right.
+        private IEnumerator UiStudy(DuelGame game,string temp)
+        {
+            game.Settings.venue=Venue.CastleCourtyard;game.Settings.daylight=Daylight.Day;game.Settings.weather=Weather.Sunny;
+            game.Settings.opponent=OpponentChoice.Default;game.Settings.firstPerson=true;game.Settings.role=Side.Elmin;
+            game.Settings.distance=8;game.Settings.graphics=2;
+            game.StartDuel(Side.Elmin,true);
+            yield return new WaitForSecondsRealtime(.9f);
+            game.View.Lock=false;game.View.Pitch=16f;
+            yield return new WaitForSecondsRealtime(.25f);
+            ScreenCapture.CaptureScreenshot(Path.Combine(temp,"kva-ui-fp-center.png"));
+            yield return new WaitForSecondsRealtime(.35f);
+            foreach(var look in new[]{("right",38f),("left",-38f)}){
+                game.View.Yaw=look.Item2;
+                yield return new WaitForSecondsRealtime(.10f);
+                ScreenCapture.CaptureScreenshot(Path.Combine(temp,"kva-ui-fp-"+look.Item1+"-turn.png"));
+                yield return new WaitForSecondsRealtime(.5f);
+                ScreenCapture.CaptureScreenshot(Path.Combine(temp,"kva-ui-fp-"+look.Item1+".png"));
+                yield return new WaitForSecondsRealtime(.35f);
+            }
+            game.View.Yaw=0;game.View.Pitch=4f;
+            yield return new WaitForSecondsRealtime(.45f);
+            game.Pause();
+            yield return new WaitForSecondsRealtime(.35f);
+            ScreenCapture.CaptureScreenshot(Path.Combine(temp,"kva-ui-pause.png"));
+            yield return new WaitForSecondsRealtime(.35f);
+        }
         private IEnumerator Start()
         {
             string temp=Path.GetTempPath();
             var game=GetComponent<DuelGame>();
             game.Settings.master=0;game.Settings.role=Side.Knight;
+            if(System.Array.Exists(System.Environment.GetCommandLineArgs(),v=>v=="-kva-ui")){
+                yield return UiStudy(game,temp);
+                Application.Quit(0);yield break;
+            }
             if(System.Array.Exists(System.Environment.GetCommandLineArgs(),v=>v=="-kva-stance")){
                 yield return StanceStudy(game,temp);
                 Application.Quit(0);yield break;

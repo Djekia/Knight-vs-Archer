@@ -718,7 +718,7 @@ namespace KnightVsArcher
             bool crossbow=shooter.Side==Side.Crossbowman;
             var node=crossbow?FighterModel.Bolt(matchRoot):FighterModel.Arrow(matchRoot);
             var trail=node.gameObject.AddComponent<TrailRenderer>();
-            if(!trailMat)trailMat=Resources.Load<Material>("DuelParticles");
+            if(!trailMat)trailMat=DuelFx.Material??Resources.Load<Material>("DuelParticles");
             if(trailMat)trail.sharedMaterial=trailMat;
             trail.time=.068f;trail.minVertexDistance=.11f;trail.startWidth=.024f;trail.endWidth=.002f;
             trail.startColor=new Color(1,.85f,.59f,.49f);trail.endColor=new Color(1,.82f,.58f,0);
@@ -886,17 +886,32 @@ namespace KnightVsArcher
             main.gravityModifier=.61f;main.maxParticles=620;
             var emission=effects.emission;emission.enabled=false;
             var renderer=effects.GetComponent<ParticleSystemRenderer>();
-            var mat=Resources.Load<Material>("DuelParticles");
+            var mat=DuelFx.Material??Resources.Load<Material>("DuelParticles");
             if(mat)renderer.sharedMaterial=mat;
-            renderer.renderMode=ParticleSystemRenderMode.Stretch;renderer.lengthScale=2.2f;
+            renderer.renderMode=ParticleSystemRenderMode.Stretch;renderer.lengthScale=2.4f;
+            var fade=effects.colorOverLifetime;fade.enabled=true;
+            var fadeGradient=new Gradient();
+            fadeGradient.SetKeys(new[]{new GradientColorKey(Color.white,0),new GradientColorKey(Color.white,1)},
+                new[]{new GradientAlphaKey(1,0),new GradientAlphaKey(.92f,.32f),new GradientAlphaKey(0,1)});
+            fade.color=new ParticleSystem.MinMaxGradient(fadeGradient);
+            var shrink=effects.sizeOverLifetime;shrink.enabled=true;
+            shrink.size=new ParticleSystem.MinMaxCurve(1f,new AnimationCurve(new Keyframe(0,1),new Keyframe(.35f,.85f),new Keyframe(1,.18f)));
             effects.Play();
         }
         public void Fx(Vector3 world,bool sparks,int count)
         {
             if(!effects)return;
             for(int i=0;i<Mathf.RoundToInt(count*Rules.particles);i++){
-                var emit=new ParticleSystem.EmitParams{position=world,velocity=UnityEngine.Random.insideUnitSphere*(sparks?4.7f:1.5f)+Vector3.up*.7f,
-                    startLifetime=UnityEngine.Random.Range(.19f,.55f),startSize=UnityEngine.Random.Range(.021f,.049f),startColor=sparks?new Color(1,.66f,.23f,.92f):new Color(.7f,.6f,.43f,.59f)};
+                float life=sparks?UnityEngine.Random.Range(.22f,.64f):UnityEngine.Random.Range(.36f,.82f);
+                float size=sparks?UnityEngine.Random.Range(.030f,.068f):UnityEngine.Random.Range(.055f,.115f);
+                Vector3 velocity=sparks
+                    ?UnityEngine.Random.onUnitSphere*UnityEngine.Random.Range(2.1f,5.3f)+Vector3.up*UnityEngine.Random.Range(.35f,1.55f)
+                    :UnityEngine.Random.insideUnitSphere*1.15f+Vector3.up*UnityEngine.Random.Range(.22f,.92f);
+                Color tint=sparks
+                    ?new Color(1f,UnityEngine.Random.Range(.58f,.80f),UnityEngine.Random.Range(.16f,.36f),.95f)
+                    :new Color(.72f,.63f,.48f,.52f);
+                var emit=new ParticleSystem.EmitParams{position=world+UnityEngine.Random.insideUnitSphere*.035f,velocity=velocity,
+                    startLifetime=life,startSize=size,startColor=tint};
                 effects.Emit(emit,1);
             }
         }

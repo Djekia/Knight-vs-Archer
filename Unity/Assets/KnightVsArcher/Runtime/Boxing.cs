@@ -38,9 +38,9 @@ namespace KnightVsArcher
                 float k=f.Stance*(1-f.GuardBlend);
                 Vector3 goal=rest;
                 if(side<0)
-                    goal+=weights.x*(new Vector3(-.56f,1.42f,.20f)-rest)+weights.w*(new Vector3(-.24f,1.08f,.42f)-rest);
+                    goal+=weights.x*(new Vector3(-.50f,1.44f,.30f)-rest)+weights.w*(new Vector3(-.24f,1.08f,.42f)-rest);
                 else
-                    goal+=weights.z*(new Vector3(.56f,1.42f,.20f)-rest)+weights.y*(new Vector3(0,1.92f,.30f)-rest)+weights.w*(new Vector3(.24f,1.08f,.42f)-rest);
+                    goal+=weights.z*(new Vector3(.50f,1.44f,.30f)-rest)+weights.y*(new Vector3(0,1.92f,.30f)-rest)+weights.w*(new Vector3(.24f,1.08f,.42f)-rest);
                 rest=Vector3.Lerp(rest,goal,k);
             }
             if(f.Attack is not Technique move)return rest;

@@ -27,12 +27,12 @@ namespace KnightVsArcher
         public int fpsCap=60,windowWidth=1280,windowHeight=800;
         public int shadowQuality=2, textureQuality=2;
         public int knightHealth=150, archerHealth=110, knightStamina=110, archerStamina=120;
-        [SerializeField] private int healthVersion=2;
-        public int huscarlHealth=125, huscarlStamina=115;
+        [SerializeField] private int healthVersion=3;
+        public int huscarlHealth=130, huscarlStamina=115;
         public int lionHealth=150, lionStamina=110;
-        public int elminHealth=180, elminStamina=115;
-        public int mercenaryHealth=115, mercenaryStamina=105;
-        public int axemanHealth=140, axemanStamina=120, swordsmanHealth=100, swordsmanStamina=120, crossbowmanHealth=110, crossbowmanStamina=100;
+        public int elminHealth=190, elminStamina=115;
+        public int mercenaryHealth=120, mercenaryStamina=105;
+        public int axemanHealth=150, axemanStamina=120, swordsmanHealth=100, swordsmanStamina=120, crossbowmanHealth=110, crossbowmanStamina=100;
         public float recovery=1, damage=1, slow=.3f, sensitivity=1, cameraDistance=4.4f, fov=66, shake=.5f;
         public float master=.7f, music=.22f, combat=.8f, ambience=.32f, resolution=1, particles=.8f;
         public float aimSensitivity=.58f;
@@ -82,7 +82,14 @@ namespace KnightVsArcher
                 if(value.axemanHealth==130)value.axemanHealth=140;
                 if(value.axemanStamina==110)value.axemanStamina=120;
             }
-            value.healthVersion=2;
+            // 2.0.1 health pass: Elmin 190, Mercenary 120, Huscarl 130, Axeman 150.
+            if(value.healthVersion<3){
+                if(value.elminHealth==180)value.elminHealth=190;
+                if(value.mercenaryHealth==115)value.mercenaryHealth=120;
+                if(value.huscarlHealth==125)value.huscarlHealth=130;
+                if(value.axemanHealth==140)value.axemanHealth=150;
+            }
+            value.healthVersion=3;
             if(Array.IndexOf(DisplayModes,value.displayMode)<0)value.displayMode=FullScreenMode.Windowed;
             if(Array.IndexOf(FrameCaps,value.fpsCap)<0)value.fpsCap=60;
             value.bindings=MigrateKeys(value.bindings);

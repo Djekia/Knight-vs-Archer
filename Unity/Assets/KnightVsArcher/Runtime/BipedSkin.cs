@@ -78,6 +78,9 @@ namespace KnightVsArcher
         internal Vector3 SwordPalm=>arms[1].End.position+arms[1].End.rotation*
             (Quaternion.Inverse(palmBind)*Vector3.forward)*(.075f*1.06f);
         private readonly Transform[][] supportFingers;
+        // Elmin: bind-time palm direction in each hand's local space, so the fists can
+        // keep their knuckles and palm oriented independently of the forearm twist.
+        private readonly Vector3[] palmAxis=new Vector3[2];
         public int BoneCount=>bones.Length;
         public int SkinnedParts {get;}
         public int PrimaryHand {get;}
@@ -139,6 +142,15 @@ namespace KnightVsArcher
                 var arm=arms[1];
                 var axis=arm.End.position-arm.Joint.position;
                 palmBind=Quaternion.Inverse(Quaternion.LookRotation(axis,Root.parent.forward))*arm.End.rotation;
+            }
+            if(side==Side.Elmin){
+                // The bare fists hang with the palms facing the body: inward is +x on the
+                // left arm (at -x) and -x on the right arm.
+                var figure=Root.parent;
+                for(int i=0;i<2;i++){
+                    Vector3 palm=figure.TransformDirection(new Vector3(-(i*2-1),0,0));
+                    palmAxis[i]=Quaternion.Inverse(arms[i].End.rotation)*palm;
+                }
             }
             if(knightRig){
                 // rig_knight.py places the palm .093 m along the hand bone and the curled
@@ -387,11 +399,25 @@ namespace KnightVsArcher
                 if(f.Side==Side.Elmin){
                     var chain=arms[i];
                     var target=figure.TransformPoint(hand);
-                    Vector3 poleDir=figure.TransformDirection(new Vector3((i*2-1)*.68f,-.85f,-.22f));
+                    int sign=i*2-1;
+                    Vector3 poleDir=figure.TransformDirection(new Vector3(sign*.68f,-.85f,-.22f));
                     DuelGait.Solve(chain.Top.position,target,poleDir,chain.Above,chain.Below+.105f,out var bend,out _);
                     Drive(chain,target-(target-bend).normalized*.105f,poleDir);
                     var axis=chain.End.position-chain.Joint.position;
                     chain.End.rotation=Quaternion.FromToRotation(axis,target-chain.End.position)*chain.End.rotation;
+                    // Keep the palm turned inward toward the guard line instead of rolling
+                    // with the forearm, so a fist held out left or right stays a clean fist.
+                    Vector3 dir=target-chain.End.position;
+                    if(dir.sqrMagnitude>.0004f){
+                        dir.Normalize();
+                        Vector3 want=figure.TransformDirection(new Vector3(-sign*.90f,-.34f,-.22f));
+                        Vector3 have=chain.End.rotation*palmAxis[i];
+                        Vector3 from=Vector3.ProjectOnPlane(have,dir),to=Vector3.ProjectOnPlane(want,dir);
+                        if(from.sqrMagnitude>.0004f&&to.sqrMagnitude>.0004f){
+                            float turn=Vector3.SignedAngle(from,to,dir);
+                            chain.End.rotation=Quaternion.AngleAxis(Mathf.Clamp(turn,-110f,110f),dir)*chain.End.rotation;
+                        }
+                    }
                     continue;
                 }
                 if(heldItem&&i==1){

@@ -4,6 +4,17 @@ tags: [knight-vs-archer, changelog]
 
 # Knight vs Archer changelog
 
+## 2.0.1 - 2026-12-23
+
+- Fixed the floating torches on Ashen Ruins: the braziers along the ruined walls now stand on full-height iron posts that reach the ground instead of a short shaft hung at mid-wall.
+- New default health: Elmin 190, Mercenary 120, Huscarl 130, Axeman 150. Saves at the 2.0.0 defaults migrate automatically (`healthVersion` 3); custom values are kept.
+- Elmin's fists now keep the knuckles forward and thumbs tucked through forearm twist, and the resting and guarding targets sit closer to the body, so the hands no longer roll sideways when turning or looking left and right.
+- The Huscarl's left hand no longer folds forward at the wrist: the fingers were un-bent in `Huscarl.blend`/`Huscarl_Company.fbx` and now hang straight down along the forearm. `rig_freelance.py` was updated to match for future rigs.
+- Redesigned the menus, HUD and typography: Palatino Linotype display titles with Bahnschrift labels, gradient plates, oxblood fighter cards with heraldic diamond markers, an underline tab bar in Settings, framed modals and a new pause panel, brighter HUD plates and bars, and a `Knight vs Archer · v2.0.1` stamp in the bottom-right of the main menu. The live character preview is unchanged.
+- Upgraded particles: a procedural soft-glow sprite is shared by sparks, dust, ash and rain; combat sparks vary in heat and fade and shrink over their life; windblown ash swirls with noise and is pre-warmed; rain streaks fade at both ends.
+- Added `-kva-gallery -kva-ui` to capture Elmin's first-person hands looking left and right and the pause panel.
+- 2.0.1 round-robin benchmark (570 matches): Knight 55.7%, Lion 50.7%, Axeman 53.6%, Mercenary 52.9%, Swordsman 45.7%, Huscarl 45.0%, Elmin 59.3%; Archer 40.0%, Crossbowman 37.5%.
+
 ## 2.0.0 - 2026-12-23
 
 - Reworked the resting and wind-up poses for the Lion Knight, Knight, Swordsman and Huscarl. The weapon hand stays near the body with a bent elbow and the blade aims at the selected line (right, left, up or down) instead of locking sideways. Shield bearers swing the shield aside as a left cut starts and keep the sword hand in front of it through the sweep, so the arm no longer clips through the boards.

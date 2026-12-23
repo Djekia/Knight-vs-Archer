@@ -45,7 +45,7 @@ UNITY="/c/Program Files/Unity/Hub/Editor/6000.6.8f1/Editor/Unity.exe"
 
 Rendered review modes (player, `-kva-gallery` prefix, output goes to the system temp folder):
 `-kva-portraits`, `-kva-motion`, `-kva-bard` (+ `-kva-bard-film`), `-kva-falls`,
-`-kva-guard-study`, `-kva-wrist-study`, `-kva-stance`, `-kva-lion`, `-kva-huscarl`, `-kva-elmin` (+ `-kva-film`),
+`-kva-guard-study`, `-kva-wrist-study`, `-kva-stance`, `-kva-ui`, `-kva-lion`, `-kva-huscarl`, `-kva-elmin` (+ `-kva-film`),
 `-kva-lamps`. Add `-kva-display-test` to `-kva-smoke` (windowed player, not headless) to cycle
 display modes and measure FPS caps.
 
@@ -61,7 +61,10 @@ display modes and measure FPS caps.
   skinned posing, weapon carry, wind-ups and gait. `FighterModel` picks a pose path per fighter:
   Elmin -> `Boxing`; Mercenary -> `PollaxePose`; single-edged (Axeman, Swordsman, Huscarl, Lion) ->
   `Carry` + `BipedSkin.PoseFalchion`; everyone else (Knight, Archer, Crossbowman) -> `BladePose`.
-- `DuelInterface.cs` - all IMGUI: menu, HUD, compass, settings, field guide, results.
+- `DuelInterface.cs` - all IMGUI: menu, HUD, compass, settings, field guide, results. Procedural
+  gradient plates, diamond markers, Palatino Linotype + Bahnschrift typography; `VersionStamp()` shows
+  `Application.version` on the main menu.
+- `DuelFx.cs` - shared procedural soft-glow sprite and material for sparks, dust, ash, rain and trails.
 - `DuelSmoke.cs` (runtime) - the smoke suite (~520 checks) and `-kva-balance`; runs in the player via
   `-kva-smoke` or in the editor via `Editor/SmokeTest.cs`.
 - `Editor/WindowsBuild.cs` - `Prepare()` (materials, import settings, validation) and `Build()`.
@@ -97,7 +100,11 @@ display modes and measure FPS caps.
   is lower for blades than for plate. `rig_knight.py --body-only` rebuilds the Knight body (regalia
   studs, bands, gorget) and `Gothic_Knight.fbx`.
 - `DuelSettings` saves to PlayerPrefs key `KVA-settings-v1`; add migrations in `FromSaved` and
-  keep `RestoreDefaults` overwriting in place (the armory holds the reference).
+  keep `RestoreDefaults` overwriting in place (the armory holds the reference). Current
+  `healthVersion` is 3 (2.0.1 defaults: Elmin 190, Mercenary 120, Huscarl 130, Axeman 150).
+- Elmin's hand roll lives in `BipedSkin` (`palmAxis`, `Side.Elmin` arm branch); keep knuckles forward
+  when editing `Boxing.Hand`. The Huscarl's left hand is authored straight in `Huscarl.blend` /
+  `Huscarl_Company.fbx`; do not re-bend it in `rig_freelance.py`.
 - `DuelGame` samples input edges in `Update` and consumes them in `FixedUpdate` (100 Hz, `Step=.01`).
   Keep new inputs in the queue pattern (`SampleDraw`, `queued*`) so fast taps are not lost.
 - Hit regions are trigger spheres on child objects listed in `Fighter.HitParts`; `Sweep` ignores
