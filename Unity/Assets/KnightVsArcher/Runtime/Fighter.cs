@@ -10,6 +10,8 @@ namespace KnightVsArcher
         public Rigidbody Body {get; private set;}
         public FighterModel Model {get; private set;}
         public float Health, MaxHealth, Energy, MaxEnergy, Shield, MaxShield, Yaw, GuardBlend, Draw, Cooldown, Stagger, Riposte, Recoil, Swap, Release, DodgeLeft, DodgeAge, StepCycle, Death;
+        // Shield bearers swing the shield outward while a cut starts on the sword's far side.
+        public float ShieldOpen {get;internal set;}
         public int Ammo;
         public bool Bow, Guard, Drawing, Sprint, Roll;
         public bool Grounded=true, Aiming, Nocking;
@@ -83,14 +85,14 @@ namespace KnightVsArcher
             Energy=MaxEnergy=role switch {
                 Side.Elmin=>settings.elminStamina,Side.Lion=>settings.lionStamina,Side.Knight=>settings.knightStamina,Side.Mercenary=>settings.mercenaryStamina,Side.Axeman=>settings.axemanStamina,
                 Side.Huscarl=>settings.huscarlStamina,Side.Swordsman=>settings.swordsmanStamina,Side.Crossbowman=>settings.crossbowmanStamina,_=>settings.archerStamina};
-            Shield=MaxShield=role==Side.Lion?settings.shield*.85f:role==Side.Knight?settings.shield:role==Side.Axeman?settings.shield*.8f:0;
+            Shield=MaxShield=role==Side.Lion?settings.shield*.9f:role==Side.Knight?settings.shield:role==Side.Axeman?settings.shield*.8f:0;
             Ammo=role switch {Side.Archer=>settings.arrows,Side.Crossbowman=>settings.bolts,_=>0};
             Bow=DuelRules.Ranged(role);
             Yaw=transform.eulerAngles.y;
             Aim=Facing;
             ReadyPose=GuardWeights(Line.Left);
             Body=gameObject.AddComponent<Rigidbody>();
-            Body.mass=role switch {Side.Elmin=>133,Side.Lion=>94,Side.Knight=>104,Side.Mercenary=>91,Side.Axeman=>97,Side.Huscarl=>85,Side.Swordsman=>78,Side.Crossbowman=>80,_=>75};
+            Body.mass=role switch {Side.Elmin=>133,Side.Knight=>104,Side.Axeman=>97,Side.Lion=>96,Side.Mercenary=>91,Side.Huscarl=>86,Side.Crossbowman=>80,Side.Swordsman=>78,_=>75};
             Body.interpolation=RigidbodyInterpolation.Interpolate;
             Body.collisionDetectionMode=CollisionDetectionMode.ContinuousDynamic;
             Body.constraints=RigidbodyConstraints.FreezeRotation;
@@ -234,6 +236,8 @@ namespace KnightVsArcher
                 match.Fx(Position+Vector3.up*.07f,false,10);match.Audio.Play("step");
             }
             AnimateGuard(dt);
+            bool opens=Attack is Technique opening&&DuelRules.Direction(opening)==Line.Left;
+            ShieldOpen=Mathf.MoveTowards(ShieldOpen,opens?1:0,dt*(opens?9f:6f));
             ReadyPose=Vector4.Lerp(ReadyPose,GuardWeights(GuardLine),1-Mathf.Exp(-dt*16));
             bool ready=canMove&&!Attack.HasValue&&DodgeLeft==0&&Swap==0&&!Bow;
             Stance=Mathf.MoveTowards(Stance,ready?1:0,dt*(ready?4.8f:10f));
@@ -254,16 +258,16 @@ namespace KnightVsArcher
                         quickRelease=true;
                     bool holding=(intent.Draw||quickRelease)&&!suppressDraw&&Cooldown==0&&Ammo>0&&Energy>3;
                     if(holding){
-                        Drawing=true;Nock=Mathf.Min(1,Nock+dt*(crossbow?3.4f:5.6f));Nocking=Nock<.999f;
+                        Drawing=true;Nock=Mathf.Min(1,Nock+dt*(crossbow?4.2f:5.6f));Nocking=Nock<.999f;
                         if(!Nocking&&Draw>=1&&Energy>4)Spend(Mathf.Min(Energy-4,dt*(crossbow?3:5)));
-                        if(!Nocking)Draw=Mathf.Min(1,Draw+dt/(crossbow?1.25f:Energy<20?1.42f:.91f));
+                        if(!Nocking)Draw=Mathf.Min(1,Draw+dt/(crossbow?1.0f:Energy<20?1.36f:.85f));
                     }
                     bool loose=(quickRelease||intent.Release)&&Draw>.104f;
                     if(!holding||loose){
                         if(loose&&Drawing&&Ammo>0&&Cooldown==0){
                             LastDraw=Draw;
                             match.Loose(this);
-                            Ammo--;Stats.Fired++;Cooldown=crossbow?.95f:.43f;Release=crossbow?.32f:.27f;Spend(Mathf.Min(crossbow?6:8,Energy));
+                            Ammo--;Stats.Fired++;Cooldown=crossbow?.80f:.43f;Release=crossbow?.32f:.27f;Spend(Mathf.Min(crossbow?6:8,Energy));
                         }
                         CancelDraw();
                     }
@@ -272,12 +276,13 @@ namespace KnightVsArcher
                     if(!Guard||attempt==Technique.Bash||(Riposte>0&&attempt==Technique.Horizontal))BeginStrike(attempt);
                 }
             }
-            if(Sprint&&!Attack.HasValue) Spend(dt*(Side switch {Side.Knight=>14.5f,Side.Axeman or Side.Lion=>13.5f,Side.Swordsman=>12.5f,_=>13}));
+            if(Sprint&&!Attack.HasValue) Spend(dt*(Side switch {Side.Knight=>13f,Side.Axeman or Side.Lion=>13.5f,Side.Swordsman=>12f,Side.Huscarl=>12.5f,Side.Crossbowman=>13f,_=>13.5f}));
             if(restDelay==0&&!Drawing&&!Attack.HasValue&&Stagger==0&&Grounded&&DodgeLeft==0)
                 Energy=Mathf.Min(MaxEnergy,Energy+dt*(Guard?3:intent.Move.sqrMagnitude>.05f?14:22)*match.Rules.recovery);
+            // Top speeds (sprint / run). The archer is quickest; the shielded heavyweights are slowest.
             float max=Side switch {
-                Side.Elmin=>Sprint?6.16f:3.85f,Side.Lion=>Sprint?5.94f:3.78f,Side.Knight=>Sprint?5.56f:3.41f,Side.Axeman=>Sprint?5.75f:3.60f,Side.Mercenary=>Sprint?6.0f:3.84f,
-                Side.Huscarl=>Sprint?6.2f:4f,Side.Swordsman=>Sprint?6.40f:4.20f,_=>Sprint?6.55f:4.36f};
+                Side.Elmin=>Sprint?6.20f:3.90f,Side.Lion=>Sprint?5.90f:3.74f,Side.Knight=>Sprint?5.74f:3.52f,Side.Axeman=>Sprint?5.90f:3.62f,Side.Mercenary=>Sprint?6.00f:3.82f,
+                Side.Huscarl=>Sprint?6.10f:3.95f,Side.Swordsman=>Sprint?6.40f:4.20f,Side.Crossbowman=>Sprint?6.30f:4.12f,_=>Sprint?6.55f:4.36f};
             if(intent.Walk)max=Mathf.Min(max,1.54f);
             if(Exhausted)max*=.82f;
             if(Attack.HasValue)max*=Attack==Technique.Running?.80f:.28f;
@@ -340,53 +345,70 @@ namespace KnightVsArcher
         public void ShieldPose(out Vector3 center,out float yaw)
         {
             Vector3 right=Quaternion.Euler(0,Yaw,0)*Vector3.right;
-            center=Position+right*Mathf.Lerp(-.46f,-.11f,GuardBlend)+Facing*Mathf.Lerp(.08f,.58f,GuardBlend);
-            center.y+=Mathf.Lerp(1.03f,1.21f,GuardBlend);
+            bool viking=Side==Side.Axeman;
+            if(viking){
+                // A round shield is carried in front of the left shoulder with a bent
+                // elbow, then squared up across the body to guard.
+                center=Position+right*Mathf.Lerp(-.38f,-.11f,GuardBlend)+Facing*Mathf.Lerp(.25f,.58f,GuardBlend);
+                center.y+=Mathf.Lerp(1.11f,1.22f,GuardBlend);
+            } else {
+                center=Position+right*Mathf.Lerp(-.46f,-.11f,GuardBlend)+Facing*Mathf.Lerp(.08f,.58f,GuardBlend);
+                center.y+=Mathf.Lerp(1.03f,1.21f,GuardBlend);
+            }
             center+=GuardBlend*(GuardLine switch {
                 Line.Up=>Vector3.up*.21f,Line.Down=>Vector3.down*.21f,
                 Line.Right=>right*.18f,_=>-right*.045f
             });
-            yaw=Yaw+Mathf.Lerp(-32,0,GuardBlend);
+            yaw=Yaw+(viking?Mathf.Lerp(-20f,0,GuardBlend):Mathf.Lerp(-32f,0,GuardBlend));
+            if(ShieldOpen>.001f){
+                // Swing the shield out and back so the sword arm can cross the body cleanly.
+                float k=ShieldOpen*(1-GuardBlend);
+                center+=right*(-.16f*k)-Facing*(.06f*k)+Vector3.up*(.04f*k);
+                yaw-=30f*k;
+            }
         }
 
+        // Active sweep pose for one sweep angle. Shield bearers keep the sword hand in
+        // front of the shield when the cut passes their left side instead of threading
+        // the arm through the boards.
+        private void SweepPose(Technique technique,Strike a,float angle,float range,float height,out Vector3 hand,out Vector3 tip)
+        {
+            Vector3 right=Vector3.Cross(Vector3.up,DuelRules.Axis(AttackYaw));
+            Vector3 sweep=DuelRules.Axis(AttackYaw+angle);
+            float shield=DuelRules.Shielded(Side)&&technique!=Technique.Bash?Mathf.Clamp01(-Vector3.Dot(sweep,right))*.30f:0;
+            hand=Position+sweep*(technique==Technique.Bash?.47f:.64f)+right*(a.Poke?.08f:.10f)
+                +Vector3.up*Mathf.Clamp(Mathf.Lerp(1.10f,height,.59f),.74f,1.80f)
+                +DuelRules.Axis(AttackYaw)*shield;
+            tip=Position+sweep*range+Vector3.up*height;
+        }
         // Wind-up telegraph: hold the weapon toward the guard line the cut will use
         // (right, left, up or down), then settle into the unchanged start of the active
         // sweep so reach, timing and hit direction stay exact.
-        internal void CuePose(Technique technique,float time,out Vector3 hand,out Vector3 tip,float settleFrom=.74f)
+        internal void CuePose(Technique technique,float time,out Vector3 hand,out Vector3 tip,float settleFrom=.52f)
         {
             Strike a=DuelRules.Move(Side,technique);
             Line line=DuelRules.Direction(technique);
-            var cue=DuelRules.Windup(line);
-            Vector3 face=DuelRules.Axis(AttackYaw),right=Vector3.Cross(Vector3.up,face);
             float ranged=DuelRules.Ranged(Side)?.79f:1;
-            float cap=line switch {Line.Up=>1.55f,Line.Down=>.98f,_=>1.62f};
-            float hold=line==Line.Down?.48f:technique==Technique.Bash?.47f:.62f;
-            Vector3 sweep=DuelRules.Axis(AttackYaw+cue.Angle);
-            Vector3 holdHand=Position+sweep*hold+right*(a.Poke?.08f:.10f)
-                +Vector3.up*Mathf.Clamp(Mathf.Lerp(1.10f,cue.Height,.59f),.74f,1.80f);
-            Vector3 holdTip=Position+sweep*Mathf.Min(a.Reach,cap)*.90f*ranged+Vector3.up*cue.Height;
-            Vector3 startSweep=DuelRules.Axis(AttackYaw+a.StartAngle);
-            Vector3 startHand=Position+startSweep*(technique==Technique.Bash?.47f:.64f)+right*(a.Poke?.08f:.10f)
-                +Vector3.up*Mathf.Clamp(Mathf.Lerp(1.10f,a.StartY,.59f),.74f,1.80f);
-            Vector3 startTip=Position+startSweep*(a.Poke?.83f:a.Reach)*ranged+Vector3.up*a.StartY;
+            HoldPose(DuelRules.SwordWindup(line,DuelRules.Shielded(Side),Side==Side.Knight),a.Reach,out var holdHand,out var holdTip);
+            SweepPose(technique,a,a.StartAngle,(a.Poke?.83f:a.Reach)*ranged,a.StartY,out var startHand,out var startTip);
             float settle=Mathf.SmoothStep(0,1,(time-a.Wind*settleFrom)/(a.Wind*(1-settleFrom)));
             hand=Vector3.Lerp(holdHand,startHand,settle);
             tip=Vector3.Lerp(holdTip,startTip,settle);
         }
-        // Resting stance for a selected cut line: the weapon stays canted toward the
+        // Resting stance for a selected cut line: the weapon stays aimed toward the
         // direction the next attack will use, so the choice reads before the wind-up.
         internal void StanceTarget(Line line,out Vector3 hand,out Vector3 tip)
         {
             Strike a=DuelRules.Move(Side,DuelRules.Cut(line));
-            var cue=DuelRules.Stance(line);
+            HoldPose(DuelRules.SwordStance(line,DuelRules.Shielded(Side),Side==Side.Knight),a.Reach,out hand,out tip);
+        }
+        private void HoldPose(DuelRules.Hold hold,float reach,out Vector3 hand,out Vector3 tip)
+        {
             Vector3 face=DuelRules.Axis(Yaw),right=Vector3.Cross(Vector3.up,face);
-            float ranged=DuelRules.Ranged(Side)?.79f:1;
-            float cap=line switch {Line.Up=>1.45f,Line.Down=>.92f,_=>1.40f};
-            float hold=line==Line.Down?.42f:.58f;
-            Vector3 sweep=DuelRules.Axis(Yaw+cue.Angle);
-            hand=Position+sweep*hold+right*(a.Poke?.08f:.10f)
-                +Vector3.up*Mathf.Clamp(Mathf.Lerp(1.10f,cue.Height,.59f),.74f,1.80f);
-            tip=Position+sweep*Mathf.Min(a.Reach,cap)*.90f*ranged+Vector3.up*cue.Height;
+            hand=Position+right*hold.Grip.x+Vector3.up*hold.Grip.y+face*hold.Grip.z;
+            float yaw=hold.Yaw*Mathf.Deg2Rad,lift=hold.Lift*Mathf.Deg2Rad;
+            Vector3 direction=right*(Mathf.Sin(yaw)*Mathf.Cos(lift))+Vector3.up*Mathf.Sin(lift)+face*(Mathf.Cos(yaw)*Mathf.Cos(lift));
+            tip=hand+direction*(reach*hold.Length);
         }
         internal void StanceBlend(out Vector3 hand,out Vector3 tip)
         {
@@ -443,10 +465,10 @@ namespace KnightVsArcher
             float range=(a.Poke?Mathf.Lerp(.83f,a.Reach,Mathf.Sin(phase*Mathf.PI*.85f)):a.Reach)*(DuelRules.Ranged(Side)?.79f:1);
             float height=Mathf.Lerp(a.StartY,a.EndY,phase);
             float arc=a.Poke?phase:Mathf.SmoothStep(0,1,phase);
-            Vector3 sweep=DuelRules.Axis(yaw+Mathf.Lerp(a.StartAngle,a.EndAngle,arc));
-            float handHeight=Mathf.Clamp(Mathf.Lerp(1.10f,height,.59f),.74f,1.80f);
-            hand=Vector3.Lerp(hand,Position+sweep*(technique==Technique.Bash?.47f:.64f)+right*(a.Poke?.08f:.10f)+Vector3.up*handHeight,blend);
-            tip=Vector3.Lerp(tip,Position+sweep*range+Vector3.up*height,blend);
+            float angle=Mathf.Lerp(a.StartAngle,a.EndAngle,arc);
+            SweepPose(technique,a,angle,range,height,out var sweepHand,out var sweepTip);
+            hand=Vector3.Lerp(hand,sweepHand,blend);
+            tip=Vector3.Lerp(tip,sweepTip,blend);
         }
 
         private void UpdateHitboxes()

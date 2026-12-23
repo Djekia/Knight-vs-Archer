@@ -276,25 +276,40 @@ namespace KnightVsArcher
             game.Settings.venue=Venue.CastleCourtyard;game.Settings.daylight=Daylight.Day;game.Settings.weather=Weather.Sunny;
             game.Settings.shadows=true;game.Settings.graphics=2;game.Settings.opponent=OpponentChoice.Default;
             var cam=game.View.Camera;
-            var target=new RenderTexture(760,900,24){antiAliasing=4};
-            var image=new Texture2D(760,900,TextureFormat.RGB24,false);
-            foreach(var side in new[]{Side.Knight,Side.Mercenary,Side.Swordsman,Side.Elmin}){
+            var target=new RenderTexture(640,760,24){antiAliasing=4};
+            var image=new Texture2D(640,760,TextureFormat.RGB24,false);
+            foreach(var side in new[]{Side.Knight,Side.Lion,Side.Swordsman,Side.Huscarl,Side.Axeman,Side.Mercenary,Side.Elmin}){
                 game.Settings.role=side;
                 game.StartDuel(side,true);
                 game.Pause();
                 var f=game.Controlled;
-                foreach(Line line in System.Enum.GetValues(typeof(Line))){
-                    for(int tick=0;tick<32;tick++)f.Simulate(new Intent{Yaw=f.Yaw,GuardLine=line},.01f,game);
-                    f.Model.Pose(f,false,0);
-                    yield return new WaitForEndOfFrame();
+                void Shot(string name,Line line){
                     Vector3 focus=f.Position+Vector3.up*1.12f+f.Facing*.2f;
                     float lean=line==Line.Right?1.05f:line==Line.Left?-1.05f:.5f;
                     cam.transform.position=focus+f.Facing*3.5f+f.transform.right*lean+Vector3.up*.2f;
                     cam.transform.LookAt(focus);cam.fieldOfView=34;
                     cam.targetTexture=target;cam.Render();RenderTexture.active=target;
-                    image.ReadPixels(new Rect(0,0,760,900),0,0);image.Apply();
-                    File.WriteAllBytes(Path.Combine(folder,side+"-"+line+".png"),image.EncodeToPNG());
+                    image.ReadPixels(new Rect(0,0,640,760),0,0);image.Apply();
+                    File.WriteAllBytes(Path.Combine(folder,side+"-"+line+name+".png"),image.EncodeToPNG());
                     RenderTexture.active=null;cam.targetTexture=null;
+                }
+                foreach(Line line in System.Enum.GetValues(typeof(Line))){
+                    for(int tick=0;tick<32;tick++)f.Simulate(new Intent{Yaw=f.Yaw,GuardLine=line},.01f,game);
+                    f.Model.Pose(f,false,0);
+                    yield return new WaitForEndOfFrame();
+                    Shot("",line);
+                    f.ShieldOpen=0;
+                    Technique move=DuelRules.Cut(line);
+                    var strike=DuelRules.Move(side,move);
+                    f.Attack=move;f.AttackYaw=f.Yaw;
+                    foreach(var pose in new[]{("-wind",strike.Wind*.55f),("-settle",strike.Wind*.88f),("-hit",strike.Wind+strike.Active*.45f)}){
+                        f.AttackTime=pose.Item2;
+                        f.ShieldOpen=DuelRules.Direction(move)==Line.Left?Mathf.Clamp01(pose.Item2/(strike.Wind*.5f)):0;
+                        f.Model.Pose(f,false,0);
+                        yield return new WaitForEndOfFrame();
+                        Shot(pose.Item1,line);
+                    }
+                    f.Attack=null;f.AttackTime=0;f.ShieldOpen=0;
                 }
             }
             target.Release();Destroy(target);Destroy(image);

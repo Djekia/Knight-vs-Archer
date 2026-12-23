@@ -140,19 +140,52 @@ namespace KnightVsArcher
                     Egg(Shield,mid,new Vector3(0,0,.171f),new Vector3(.10f,.10f,.044f));
                     foreach(var v in Heater)Egg(Shield,edge,new Vector3(v.x*.943f,v.y*.937f,.099f),Vector3.one*.031f);
                 } else {
-                    var disc=Circle(.41f,24);
+                    const float radius=.41f;
+                    var disc=Circle(radius,32);
                     ShieldHull=Plate("Shield collision hull",disc,.08f);
                     Skin("Shield backing",Shield,ShieldHull,bark);
-                    Skin("Iron rim",Shield,Plate("Rim",Scaled(disc,.957f),.042f),iron).localPosition=new Vector3(0,0,.045f);
-                    Skin("Indigo face",Shield,Plate("Painted face",Scaled(disc,.90f),.030f),navy).localPosition=new Vector3(0,0,.074f);
-                    Cube(Shield,iron,new Vector3(0,0,.112f),new Vector3(.052f,.76f,.014f));
-                    Cube(Shield,iron,new Vector3(0,0,.112f),new Vector3(.76f,.052f,.014f));
-                    Egg(Shield,iron,new Vector3(0,0,.128f),new Vector3(.20f,.20f,.11f));
-                    Egg(Shield,edge,new Vector3(0,0,.178f),new Vector3(.085f,.085f,.04f));
+                    // Iron rim, brass band and painted face layered over the lime boards.
+                    Skin("Iron rim",Shield,Plate("Rim",Scaled(disc,.985f),.045f),iron).localPosition=new Vector3(0,0,.040f);
+                    Skin("Brass band",Shield,Plate("Band",Scaled(disc,.92f),.040f),burnished).localPosition=new Vector3(0,0,.062f);
+                    Skin("Indigo face",Shield,Plate("Painted face",Scaled(disc,.885f),.034f),navy).localPosition=new Vector3(0,0,.080f);
+                    float face=radius*.885f;
+                    // Plank seams and a chased brass ring around the boss.
+                    foreach(float x in new[]{-.216f,-.072f,.072f,.216f}){
+                        float half=Mathf.Sqrt(face*face-x*x)*.995f;
+                        Cube(Shield,mid,new Vector3(x,0,.112f),new Vector3(.006f,half*2f,.006f));
+                    }
+                    for(int i=0;i<28;i++){
+                        float a=i*Mathf.PI*2/28;
+                        var link=Cube(Shield,burnished,new Vector3(Mathf.Cos(a)*.232f,Mathf.Sin(a)*.232f,.114f),new Vector3(.054f,.017f,.008f));
+                        link.localEulerAngles=new Vector3(0,0,a*Mathf.Rad2Deg+90);
+                    }
+                    Cube(Shield,iron,new Vector3(0,0,.116f),new Vector3(.048f,.724f,.016f));
+                    Cube(Shield,iron,new Vector3(0,0,.116f),new Vector3(.724f,.048f,.016f));
+                    foreach(var end in new[]{new Vector2(0,.362f),new Vector2(0,-.362f),new Vector2(.362f,0),new Vector2(-.362f,0)})
+                        Egg(Shield,burnished,new Vector3(end.x,end.y,.122f),Vector3.one*.028f);
+                    Egg(Shield,iron,new Vector3(0,0,.122f),new Vector3(.30f,.30f,.052f));
+                    Egg(Shield,iron,new Vector3(0,0,.136f),new Vector3(.20f,.20f,.115f));
+                    Egg(Shield,edge,new Vector3(0,0,.184f),new Vector3(.085f,.085f,.04f));
+                    for(int i=0;i<6;i++){
+                        float a=i*Mathf.PI/3+.3f;
+                        Egg(Shield,burnished,new Vector3(Mathf.Cos(a)*.128f,Mathf.Sin(a)*.128f,.140f),Vector3.one*.021f);
+                    }
                     for(int i=0;i<12;i++){
                         float a=i*Mathf.PI/6;
-                        Egg(Shield,edge,new Vector3(Mathf.Cos(a)*.335f,Mathf.Sin(a)*.335f,.101f),Vector3.one*.03f);
+                        Egg(Shield,edge,new Vector3(Mathf.Cos(a)*.318f,Mathf.Sin(a)*.318f,.113f),Vector3.one*.028f);
                     }
+                    for(int i=0;i<16;i++){
+                        float a=(i+.5f)*Mathf.PI/8;
+                        Egg(Shield,steel,new Vector3(Mathf.Cos(a)*.390f,Mathf.Sin(a)*.390f,.085f),Vector3.one*.024f);
+                    }
+                    // Back: riveted brace, forearm strap and leather-wrapped grip behind the boss.
+                    Cube(Shield,bark,new Vector3(0,0,-.014f),new Vector3(.66f,.07f,.028f));
+                    Cube(Shield,leather,new Vector3(0,-.045f,-.030f),new Vector3(.46f,.055f,.022f));
+                    foreach(float x in new[]{-.185f,.185f})Cube(Shield,burnished,new Vector3(x,-.045f,-.042f),new Vector3(.034f,.07f,.014f));
+                    foreach(float y in new[]{-.105f,.105f})Cube(Shield,iron,new Vector3(0,y,-.048f),new Vector3(.042f,.042f,.096f));
+                    Cube(Shield,bark,new Vector3(0,0,-.086f),new Vector3(.036f,.29f,.038f));
+                    foreach(float y in new[]{-.098f,-.033f,.033f,.098f})Cube(Shield,leather,new Vector3(0,y,-.086f),new Vector3(.046f,.046f,.046f));
+                    foreach(float y in new[]{-.105f,.105f})Egg(Shield,burnished,new Vector3(0,y,.118f),Vector3.one*.024f);
                 }
             }
             if(archer||crossbow) {
@@ -546,7 +579,7 @@ namespace KnightVsArcher
             float exit=Mathf.SmoothStep(0,1,(t-strike.Wind-strike.Active)/strike.Recovery);
             float mix=enter*(1-exit);
             Vector3 grip,tip;
-            if(windup)f.CuePose(move,t,out grip,out tip,strike.Poke?.55f:.74f);
+            if(windup)f.CuePose(move,t,out grip,out tip,strike.Poke?.42f:.52f);
             else f.BladePose(t,out grip,out tip);
             Vector3 line=tip-grip;
             if(swordsman&&strike.Poke){
@@ -642,7 +675,9 @@ namespace KnightVsArcher
                 if(!f.Attack.HasValue&&f.GuardBlend<.45f)
                     pivot+=root.forward*gait.FreeHand(0).z*.38f*gait.Motion+Vector3.up*gait.Pelvis*.5f;
                 if(f.Attack==Technique.Bash)pivot=Vector3.Lerp(hand,tip,.7f);
-                Shield.SetPositionAndRotation(pivot,Quaternion.Euler(f.Recoil*Mathf.Sin(clock*60)*18,facing,f.Shield<=0?-20:0));
+                // The round shield leans its top edge toward the shoulder while carried.
+                float shieldTilt=axeman?Mathf.Lerp(-5f,0,f.GuardBlend)*(1-f.ShieldOpen):0;
+                Shield.SetPositionAndRotation(pivot,Quaternion.Euler(shieldTilt+f.Recoil*Mathf.Sin(clock*60)*18,facing,f.Shield<=0?-20:0));
                 if(f.Dead) {
                     Shield.position=Vector3.Lerp(pivot,root.position-root.right*.72f+Vector3.up*.105f,go);
                     Shield.rotation=Quaternion.Euler(go*85,facing,0);

@@ -600,7 +600,7 @@ namespace KnightVsArcher
             if(WorldCast(origin,best.Point-origin,.024f,out _))return;
             attacker.AttackSpent=true;
             if(best.Bard){
-                HitBard(attacker,best.Point,move.Damage*(DuelRules.Ranged(attacker.Side)?.65f:1f));
+                HitBard(attacker,best.Point,move.Damage*DuelRules.Melee(attacker.Side));
                 return;
             }
             bool matched=defender.GuardLine==DuelRules.Direction(style);
@@ -630,7 +630,7 @@ namespace KnightVsArcher
             float force=style==Technique.Bash?1.30f:Mathf.Min(.87f,move.Damage/56);
             float armorScale=attacker.Side switch {Side.Elmin=>DuelRules.Shielded(defender.Side)?.76f:.5f,Side.Mercenary=>.30f,Side.Axeman=>.38f,_=>.50f};
             bool finisher=false;
-            float amount=move.Damage*(DuelRules.Ranged(attacker.Side)?.65f:1)*(1-DuelRules.Armor(defender.Side,best.Part)*armorScale);
+            float amount=move.Damage*DuelRules.Melee(attacker.Side)*(1-DuelRules.Armor(defender.Side,best.Part)*armorScale);
             if(best.Part==Region.Head)amount*=1.18f;
             if(attacker.Side==Side.Elmin){
                 if(style==Technique.Diagonal)defender.Energy=Mathf.Max(0,defender.Energy-8);
@@ -730,7 +730,7 @@ namespace KnightVsArcher
             Vector3 origin=shooter.BowOrigin;
             node.SetPositionAndRotation(origin,Quaternion.LookRotation(v));
             projectiles.Add(new Projectile{Owner=shooter,Visual=node,Trail=trail,Position=origin,Velocity=v,
-                Gravity=DuelRules.GravityScale(shooter.Side),Drag=DuelRules.Drag(shooter.Side),Pierce=crossbow?.55f:0});
+                Gravity=DuelRules.GravityScale(shooter.Side),Drag=DuelRules.Drag(shooter.Side),Pierce=crossbow?.60f:.22f*Mathf.Clamp01(shooter.Draw)});
             Audio.Play("release",shooter.Side==Role?1:.7f);
         }
         public Projectile FlyingArrow()
@@ -779,7 +779,7 @@ namespace KnightVsArcher
                     Stick(a,null,hit.Point+direction*.034f);Impact(hit.Point,stone,stone?"steel":"wood");continue;
                 }
                 if(hit.Part==Region.Shield){
-                    target.Block(1+speed*.18f,a.Owner.Position);target.Stats.Blocked++;
+                    target.Block(2+speed*.30f,a.Owner.Position);target.Stats.Blocked++;
                     Stick(a,target.Model.Shield,hit.Point+direction*.037f);Impact(hit.Point,true,"shield");
                     if(target.Shield<=0)ShowToast("Shield broken");
                     continue;
@@ -818,7 +818,7 @@ namespace KnightVsArcher
         private void HitBard(Fighter attacker,Vector3 point,float damage)
         {
             var bard=Arena.Bard;
-            int dealt=bard.Hurt(Mathf.RoundToInt(damage*Rules.damage),visualClock,Audio.SongTime);
+            int dealt=bard.Hurt(Mathf.RoundToInt(damage*Rules.damage*DuelRules.Variance()),visualClock,Audio.SongTime);
             if(dealt==0)return;
             numbers.Add((point,dealt,Time.unscaledTime+.64f));
             Feedback(attacker,bard.Dead?"BARD FALLEN":$"BARD   {bard.Health} / {CourtBard.MaxHealth} HP");
@@ -829,7 +829,8 @@ namespace KnightVsArcher
         private void Deal(Fighter attacker,Fighter target,float baseDamage,Vector3 p,float force,Technique? technique=null)
         {
             bool previouslyBraced=target.Braced;
-            int dealt=target.Hurt(baseDamage*Rules.damage,attacker.Position,force,Training&&Rules.friendly);
+            // Every landed blow rolls within ten percent either side of its listed damage.
+            int dealt=target.Hurt(baseDamage*Rules.damage*DuelRules.Variance(),attacker.Position,force,Training&&Rules.friendly);
             if(!previouslyBraced&&target.Braced)Feedback(target,"BRACED");
             attacker.Stats.Damage+=dealt;
             Feedback(attacker,"HIT   "+dealt);

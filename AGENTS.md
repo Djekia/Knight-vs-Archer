@@ -37,7 +37,8 @@ UNITY="/c/Program Files/Unity/Hub/Editor/6000.6.8f1/Editor/Unity.exe"
 "./Builds/Windows-<version>/Knight vs Archer.exe" -batchmode -nographics -kva-smoke \
   -logFile "$TEMP/kva-native-smoke.log"
 
-# Seeded AI benchmark (72 matches). Add -kva-lion or -kva-elmin for those rosters.
+# Seeded AI benchmark (72 matches). Add -kva-lion or -kva-elmin for those rosters,
+# or -kva-matrix for the 570-match round robin of the whole roster (~4 minutes).
 "./Builds/Windows-<version>/Knight vs Archer.exe" -batchmode -nographics -kva-balance \
   -logFile "$TEMP/kva-balance.log"
 ```

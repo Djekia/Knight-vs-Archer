@@ -4,6 +4,15 @@ tags: [knight-vs-archer, changelog]
 
 # Knight vs Archer changelog
 
+## 2.0.0 - 2026-12-23
+
+- Reworked the resting and wind-up poses for the Lion Knight, Knight, Swordsman and Huscarl. The weapon hand stays near the body with a bent elbow and the blade aims at the selected line (right, left, up or down) instead of locking sideways. Shield bearers swing the shield aside as a left cut starts and keep the sword hand in front of it through the sweep, so the arm no longer clips through the boards.
+- The Axeman carries his round shield naturally now: it sits in front of the left shoulder with a bent elbow at rest and squares up across the body to guard. The shield was rebuilt with an iron rim, brass bands, plank seams, a riveted boss and back straps. The Axeman also gained a riveted steel brow band, leather vambraces with splints and studs, a belt pouch and a sheathed seax.
+- Every landed blow now varies by up to ±10% around its listed damage.
+- Rebalanced default health, stamina, armor, speeds and strike tables for all nine fighters so the roster is fair while each fighter keeps a distinct feel. The Huscarl has his own heavy falchion table, separate from the Swordsman's fast cuts. Arrows hitting a shield cost it more durability, bolts fly faster and pierce 60% of armor, arrows pierce with the draw, and ranged fighters swing steel at reduced power in a clinch.
+- Existing saves carry over: settings still equal to an old default move to the new default, custom values are kept.
+- Added a `-kva-balance -kva-matrix` round-robin benchmark (570 seeded matches) and smoke checks for the damage spread and the 2.0.0 save migration.
+
 ## 1.9.8 - 2026-12-23
 
 - The resting pose now shows the selected cut direction before any attack starts. Every fighter's weapon or lead fist leans toward the chosen guard line (right, left, up or down) and returns to neutral when the guard is dropped.

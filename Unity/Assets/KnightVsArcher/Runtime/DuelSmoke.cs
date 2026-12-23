@@ -232,13 +232,19 @@ namespace KnightVsArcher
                 foreach(Technique move in new[]{Technique.Horizontal,Technique.Heavy,Technique.Thrust}){
                     var strike=DuelRules.Move(side,move);
                     f.Attack=move;f.AttackYaw=f.Yaw;f.AttackTime=strike.Wind-.002f;
+                    f.ShieldOpen=DuelRules.Direction(move)==Line.Left?1:0;
                     f.Model.Pose(f,false,0);
+                    if(DuelRules.Shielded(side)&&move==Technique.Horizontal){
+                        // A left cut must cross in front of the boards, never through them.
+                        Vector3 local=f.Model.Shield.InverseTransformPoint(f.Model.SwordPalm);
+                        if(!Check(local.z<-.10f,$"{side} left cut keeps the sword hand in front of the shield, palm {local.z:F2} m behind the face"))return false;
+                    }
                     Vector3 beforeAim=f.Model.DisplayWeapon.forward,beforePos=f.Model.DisplayWeapon.position;
                     f.AttackTime=strike.Wind;
                     f.Model.Pose(f,false,0);
                     float turn=Vector3.Angle(beforeAim,f.Model.DisplayWeapon.forward);
                     float gap=Vector3.Distance(beforePos,f.Model.DisplayWeapon.position);
-                    f.Attack=null;f.AttackTime=0;
+                    f.Attack=null;f.AttackTime=0;f.ShieldOpen=0;
                     if(!Check(turn<6f&&gap<.07f,$"{side} {move} wind-up hands off to the swing start, turn {turn:F1} gap {gap:F3}"))return false;
                 }
             }
@@ -266,6 +272,7 @@ namespace KnightVsArcher
             foreach(var side in new[]{Side.Knight,Side.Swordsman,Side.Huscarl,Side.Lion,Side.Axeman,Side.Mercenary}){
                 g.StartDuel(side,true);
                 var f=g.Controlled;
+                float worstReach=0;string worstWhere="";
                 foreach(Line line in System.Enum.GetValues(typeof(Line))){
                     for(int tick=0;tick<34;tick++)f.Simulate(new Intent{Yaw=f.Yaw,GuardLine=line},.01f,g);
                     f.Model.Pose(f,false,0);
@@ -273,7 +280,22 @@ namespace KnightVsArcher
                     float right=Vector3.Dot(aim,f.transform.right),up=Vector3.Dot(aim,Vector3.up);
                     float score=line switch {Line.Left=>-right,Line.Right=>right,Line.Up=>up,_=>-up};
                     if(!Check(score>=.25f,$"{side} stance {line} points right {right:F2} up {up:F2}"))return false;
+                    float held=Vector3.Distance(DuelRules.Flat(f.Model.DisplayWeapon.position-f.Position),Vector3.zero);
+                    if(held>worstReach){worstReach=held;worstWhere=line+" idle";}
+                    Technique cut=DuelRules.Cut(line);
+                    var strike=DuelRules.Move(side,cut);
+                    f.Attack=cut;f.AttackYaw=f.Yaw;f.AttackTime=strike.Wind*.35f;
+                    f.Model.Pose(f,false,0);
+                    Vector3 windAim=f.Model.DisplayWeapon.forward;
+                    float wRight=Vector3.Dot(windAim,f.transform.right),wUp=Vector3.Dot(windAim,Vector3.up);
+                    float wScore=line switch {Line.Left=>-wRight,Line.Right=>wRight,Line.Up=>wUp,_=>-wUp};
+                    float raised=Vector3.Distance(DuelRules.Flat(f.Model.DisplayWeapon.position-f.Position),Vector3.zero);
+                    if(raised>worstReach){worstReach=raised;worstWhere=line+" wind-up";}
+                    f.Attack=null;f.AttackTime=0;
+                    if(!Check(wScore>=.25f,$"{side} wind-up {line} keeps the blade on the line, right {wRight:F2} up {wUp:F2}"))return false;
                 }
+                // Sword holds sit near the body with a bent elbow; the polearm keeps its wider sweep cue.
+                if(side!=Side.Mercenary&&!Check(worstReach<.52f,$"{side} holds the sword close to the body, worst grip {worstReach:F2} m ({worstWhere})"))return false;
             }
             g.StartDuel(Side.Elmin,true);
             var fists=g.Controlled;
@@ -363,6 +385,18 @@ namespace KnightVsArcher
                 DuelSettings.FromSaved(JsonUtility.ToJson(custom)).elminHealth==150,"Elmin default migration preserves custom health"))yield break;
             custom.RestoreDefaults();
             if(!Check(custom.elminHealth==180&&custom.knightHealth==150,"Reset gives only Elmin 180 HP"))yield break;
+            var rebalanced=DuelSettings.FromSaved("{\"knightStamina\":100,\"swordsmanHealth\":105,\"swordsmanStamina\":125,\"huscarlHealth\":115,\"lionHealth\":135,\"lionStamina\":112,\"mercenaryHealth\":125,\"mercenaryStamina\":115,\"archerHealth\":100,\"crossbowmanHealth\":95,\"crossbowmanStamina\":105,\"axemanHealth\":130,\"axemanStamina\":110}");
+            var kept=DuelSettings.FromSaved("{\"lionHealth\":155,\"elminStamina\":160}");
+            if(!Check(rebalanced.knightStamina==110&&rebalanced.swordsmanHealth==100&&rebalanced.swordsmanStamina==120&&
+                rebalanced.huscarlHealth==125&&rebalanced.lionHealth==150&&rebalanced.lionStamina==110&&
+                rebalanced.mercenaryHealth==115&&rebalanced.mercenaryStamina==105&&rebalanced.archerHealth==110&&
+                rebalanced.crossbowmanHealth==110&&rebalanced.crossbowmanStamina==100&&rebalanced.axemanHealth==140&&rebalanced.axemanStamina==120&&
+                kept.lionHealth==155&&kept.elminStamina==160,
+                "2.0.0 rebalance migrates saved defaults and keeps custom values"))yield break;
+            float spreadLow=2,spreadHigh=0,spreadSum=0;
+            for(int i=0;i<4000;i++){float v=DuelRules.Variance();spreadLow=Mathf.Min(spreadLow,v);spreadHigh=Mathf.Max(spreadHigh,v);spreadSum+=v;}
+            if(!Check(spreadLow>=.9f&&spreadHigh<=1.1f&&spreadHigh-spreadLow>.185f&&Mathf.Abs(spreadSum/4000-1)<.02f,
+                $"Damage varies by ten percent either way (range {spreadLow:F3} to {spreadHigh:F3}, mean {spreadSum/4000:F3})"))yield break;
             g.Settings.elminHealth=custom.elminHealth;
             var changed=new DuelSettings{distance=5,role=Side.Archer,graphics=0,vSync=false,fpsCap=-1,
                 displayMode=FullScreenMode.FullScreenWindow,windowWidth=900,music=0,fov=95,sensitivity=2};
@@ -672,7 +706,7 @@ namespace KnightVsArcher
             var huscarl=g.Controlled;
             if(!Check(huscarl.Model.RigBones>=23&&huscarl.Model.RigMeshes==1,
                 $"Huscarl rig {huscarl.Model.RigBones} nodes, {huscarl.Model.RigMeshes} meshes"))yield break;
-            if(!Check(huscarl.Health==115&&huscarl.Energy==115,$"Huscarl HP {huscarl.Health}, stamina {huscarl.Energy}"))yield break;
+            if(!Check(huscarl.Health==125&&huscarl.Energy==115,$"Huscarl HP {huscarl.Health}, stamina {huscarl.Energy}"))yield break;
             if(!Check(Resources.Load<Material>("Characters/Huscarl/wool_olive")&&Resources.Load<Texture2D>("Characters/Huscarl/wool_olive_albedo"),
                 "Huscarl packaged wool material and texture")||!GripStudy(huscarl))yield break;
             g.StartDuel(Side.Elmin,true);
@@ -1000,16 +1034,27 @@ namespace KnightVsArcher
             Physics.simulationMode=SimulationMode.Script;
             g.Settings.seconds=55;g.Settings.difficulty=Difficulty.Normal;
             int total=0;
-            bool elmin=System.Array.Exists(System.Environment.GetCommandLineArgs(),arg=>arg=="-kva-elmin");
-            bool lion=System.Array.Exists(System.Environment.GetCommandLineArgs(),arg=>arg=="-kva-lion");
-            foreach(var pair in lion?new[]{(Side.Lion,OpponentChoice.Knight),(Side.Lion,OpponentChoice.Archer),
-                (Side.Lion,OpponentChoice.Axeman),(Side.Lion,OpponentChoice.Swordsman),(Side.Lion,OpponentChoice.Mercenary),
-                (Side.Lion,OpponentChoice.Crossbowman),(Side.Lion,OpponentChoice.Elmin)}:elmin?new[]{(Side.Elmin,OpponentChoice.Knight),(Side.Elmin,OpponentChoice.Swordsman),
-                (Side.Elmin,OpponentChoice.Archer),(Side.Elmin,OpponentChoice.Mercenary),(Side.Elmin,OpponentChoice.Axeman),(Side.Elmin,OpponentChoice.Crossbowman)}:
-                new[]{(Side.Knight,OpponentChoice.Archer),(Side.Mercenary,OpponentChoice.Archer),(Side.Knight,OpponentChoice.Mercenary),
-                (Side.Axeman,OpponentChoice.Archer),(Side.Swordsman,OpponentChoice.Knight),(Side.Crossbowman,OpponentChoice.Knight)}){
+            var args=System.Environment.GetCommandLineArgs();
+            bool matrix=System.Array.Exists(args,arg=>arg=="-kva-matrix");
+            bool elmin=System.Array.Exists(args,arg=>arg=="-kva-elmin");
+            bool lion=System.Array.Exists(args,arg=>arg=="-kva-lion");
+            var pairs=new System.Collections.Generic.List<(Side,OpponentChoice)>();
+            if(matrix){
+                // Round robin of the whole roster, every fighter on both sides of each pairing.
+                var roster=new[]{Side.Knight,Side.Lion,Side.Axeman,Side.Mercenary,Side.Huscarl,Side.Swordsman,Side.Elmin,Side.Archer,Side.Crossbowman};
+                foreach(var a in roster)foreach(var b in roster)if(a!=b&&(!DuelRules.Ranged(a)||a==Side.Crossbowman&&DuelRules.Ranged(b)))pairs.Add((a,(OpponentChoice)System.Enum.Parse(typeof(OpponentChoice),b.ToString())));
+            } else {
+                pairs.AddRange(lion?new[]{(Side.Lion,OpponentChoice.Knight),(Side.Lion,OpponentChoice.Archer),
+                    (Side.Lion,OpponentChoice.Axeman),(Side.Lion,OpponentChoice.Swordsman),(Side.Lion,OpponentChoice.Mercenary),
+                    (Side.Lion,OpponentChoice.Crossbowman),(Side.Lion,OpponentChoice.Elmin)}:elmin?new[]{(Side.Elmin,OpponentChoice.Knight),(Side.Elmin,OpponentChoice.Swordsman),
+                    (Side.Elmin,OpponentChoice.Archer),(Side.Elmin,OpponentChoice.Mercenary),(Side.Elmin,OpponentChoice.Axeman),(Side.Elmin,OpponentChoice.Crossbowman)}:
+                    new[]{(Side.Knight,OpponentChoice.Archer),(Side.Mercenary,OpponentChoice.Archer),(Side.Knight,OpponentChoice.Mercenary),
+                    (Side.Axeman,OpponentChoice.Archer),(Side.Swordsman,OpponentChoice.Knight),(Side.Crossbowman,OpponentChoice.Knight)});
+            }
+            int trials=matrix?10:12;
+            foreach(var pair in pairs){
                 int left=0,right=0,draw=0,timeout=0;float duration=0;
-                for(int trial=0;trial<12;trial++){
+                for(int trial=0;trial<trials;trial++){
                     Random.InitState(2048+trial);
                     g.Settings.opponent=pair.Item2;
                     g.Settings.venue=(Venue)(trial%4);
@@ -1025,7 +1070,7 @@ namespace KnightVsArcher
                     Debug.Log($"Trial {trial} {g.Left.Side} vs {g.Right.Side} {g.Settings.distance}m {g.Winner} {g.Clock:F1}s, hits {g.Left.Stats.Hits}/{g.Right.Stats.Hits}, arrows {g.Right.Stats.Landed}/{g.Right.Stats.Fired}");
                     duration+=g.Clock;total++;
                 }
-                Debug.Log($"Balance {pair.Item1} vs {pair.Item2} wins {left}/{right} draws {draw} timeouts {timeout} mean {duration/12:F1}s");
+                Debug.Log($"Balance {pair.Item1} vs {pair.Item2} wins {left}/{right} draws {draw} timeouts {timeout} mean {duration/trials:F1}s");
             }
             Debug.Log($"Completed {total} balance matches");
             Finish(true);

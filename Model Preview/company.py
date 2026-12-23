@@ -143,6 +143,11 @@ def helm():
         for i in range(8):
             a=i*pi/4
             loop(steel,[(x*sin(a),-y*cos(a),z) for z,x,y in [(1.71,.102,.121),(1.79,.08,.092),(1.84,.039,.05),(1.88,.004,.005)]],[.007,.006,.005,.003])
+        # Riveted steel brow band over the rim.
+        shell(steel,[(1.729,.103,.123),(1.732,.106,.126),(1.742,.105,.124),(1.746,.101,.120)],48)
+        for i in range(16):
+            a=i*tau/16
+            oval(gold,(.105*sin(a),-.124*cos(a),1.737),.0046,.004,.0046,7)
         for m,w,y in [(iron,.014,-.137),(gold,.004,-.141)]:
             loop(m,[(0,y,1.638),(0,y+.001,1.66),(0,-.124-(.007 if m==gold else 0),1.714)],[w*.8,w,w*1.15],8)
     else:
@@ -341,6 +346,19 @@ def garment():
         oval(gold,(.177*sin(a),-.144*cos(a),1.008),.005,.005,.005,7)
     loop(gold,[(-.041,-.149,.982),(.041,-.149,.982),(.041,-.149,1.031),(-.041,-.149,1.031),(-.041,-.149,.982)],.006)
     loop(gold,[(0,-.155,1.005),(.046,-.155,1.005)],.004)
+    if axe:
+        # Belt pouch on the right hip and a sheathed seax at the left front.
+        oval(dark,(-.157,-.086,.944),.046,.03,.058,18)
+        oval(hide,(-.160,-.094,.970),.048,.026,.032,18)
+        oval(gold,(-.162,-.117,.952),.008,.006,.008,8)
+        for x,y in [(-.192,-.094),(-.132,-.104)]:oval(gold,(x,y,.992),.005,.005,.005,7)
+        spine=[(.158,-.094,1.008),(.156,-.093,.972),(.148,-.083,.934),(.154,-.086,.898),(.160,-.088,.874)]
+        loop(dark,spine,[.027,.027,.025,.021,.012],12)
+        loop(hide,spine[1:4],[.029,.027,.023],10)
+        loop(gold,[(.159,-.089,.894),(.163,-.089,.878),(.165,-.087,.866)],[.013,.012,.004],10)
+        loop(dark,[(.154,-.092,1.03),(.146,-.086,1.055),(.140,-.082,1.075)],[.016,.015,.014],10)
+        oval(gold,(.138,-.080,1.086),.021,.017,.012,12)
+        oval(hide,(.150,-.089,1.046),.019,.018,.008,10)
     # Diamond braid woven between the two borders of the skirt.
     for i in range(32):
         a=tau*i/32
@@ -448,6 +466,22 @@ def finishing():
             rows=[base.ring_in_frame(start.lerp(end,t)+w*h,u,v,r*k,r*k,20) for h,k in [(-.011,.95),(-.009,1),(.009,1),(.011,.95)]]
             loft(rows,mat)
             oval(gold,start.lerp(end,t)+r*v,.005,.005,.005)
+        if axe:
+            # Leather vambrace with iron splints, brass edging and studs, and brass arm rings.
+            u,v,w=base.limb_frame_sym(el,wr,s)
+            def cuff(t,h,r,k=1):
+                return base.ring_in_frame(el.lerp(wr,t)+w*h,u,v,r*k,r*k,24)
+            loft([cuff(.20,-.004,.062,.93),cuff(.215,0,.066),cuff(.33,0,.064),cuff(.72,0,.057),cuff(.86,0,.054),cuff(.875,-.004,.050,.93)],dark)
+            for t,r in [(.224,.067),(.858,.055)]:
+                loop(gold,[el.lerp(wr,t)+(u*cos(a)+v*sin(a))*r for a in [i*tau/32 for i in range(33)]],.0034,7)
+            for a in (-.95,0,.95):
+                d=u*cos(a)+v*sin(a)
+                loop(steel,[el.lerp(wr,t)+d*(.061+.005*(1-t)) for t in (.26,.35,.45,.56,.67,.78)],[.0055,.0062,.0062,.0058,.0052,.0038],8)
+            for t in (.33,.47,.61,.73):
+                oval(gold,el.lerp(wr,t)+u*(.062+.005*(1-t)),.0052,.0052,.0052,8)
+            uu,vv,ww=base.limb_frame_sym(sh,el,s)
+            for t,r in ((.82,.061),(.875,.058)):
+                loop(gold,[sh.lerp(el,t)+(uu*cos(a)+vv*sin(a))*r for a in [i*tau/28 for i in range(29)]],.0052,8)
     if ranger:
         # Hairline and overlapping locks break up the flat forehead inside the hood.
         shell('Ash',[(1.708,.089,.091,.016),(1.74,.092,.108),(1.774,.075,.092),(1.799,.034,.053)],32)
